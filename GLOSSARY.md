@@ -52,6 +52,10 @@ _Avoid_: sensor, value
 The predicted weather, now and for the coming days, from a weather service; unlike a Reading it is not measured at the house.
 _Avoid_: weather data, prediction
 
+**Weather warning**:
+SMHI's warning for an area the house lies in, yellow or higher, current or starting within 24 h; shown between the Forecast and the climate block, and like a Reading it never triggers a render.
+_Avoid_: alert, alarm, notice
+
 **Offline mark**:
 The footer mark telling the viewer the shown data may be old because Home Assistant or the broker cannot be reached.
 _Avoid_: error, stale indicator
