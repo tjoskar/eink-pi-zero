@@ -29,7 +29,7 @@ function App() {
 
       {/* Center column — weather, any Weather warning, climate */}
       <view flex={1} direction="column" gap={28}>
-        <view direction="column" gap={0}>
+        <view direction="column" gap={12}>
           <WeatherSection />
           <WeatherWarningSection />
         </view>

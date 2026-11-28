@@ -1,42 +1,63 @@
 import type { Canvas } from "./canvas/napi-canvas.ts";
 import type { LayoutNode, LayoutResult, LayoutBox } from "./layout/types.ts";
 import { getLayoutEngine } from "./layout/mod.ts";
-import type { JSXElement, JSXChildren, LineChartProps, TextProps } from "./runtime/types.ts";
+import type {
+  ElementProps,
+  JSXElement,
+  JSXChildren,
+  LineChartProps,
+  TextProps,
+} from "./runtime/types.ts";
 import { resolveColor, buildFontString, getDefaultFont } from "./theme.ts";
 import { measureTextWidth, fitText } from "./canvas/measure-text.ts";
 
 /**
- * Recursively resolve function components to intrinsic elements.
- *
- * Function components are called with their props to get their element tree.
- * This continues recursively until only intrinsic elements remain.
+ * An element with every function component called: only intrinsic elements
+ * (and fragments) remain, and `children` holds the resolved child elements.
+ * Strings and numbers stay in `props.children`, where <text> reads them.
  */
-async function resolveElement(element: JSXElement): Promise<JSXElement> {
-  if (typeof element.type === "function") {
-    // Call the component function to get its element tree
-    const componentFn = element.type;
-    const result = await componentFn(element.props as Record<string, unknown>);
-    // Recursively resolve in case it returns another component
-    return resolveElement(result);
-  }
-  return element;
+interface ResolvedElement {
+  type: string;
+  props: ElementProps;
+  children: ResolvedElement[];
 }
 
-async function flattenChildren(children: JSXChildren | undefined): Promise<JSXElement[]> {
+/**
+ * Call function components until an intrinsic element remains, or `null`
+ * when a component renders nothing.
+ */
+async function resolveComponent(element: JSXElement): Promise<JSXElement | null> {
+  let current: JSXElement | null = element;
+  while (current !== null && typeof current.type === "function") {
+    current = await current.type(current.props as Record<string, unknown>);
+  }
+  return current;
+}
+
+/**
+ * Resolve an element and its children once, before layout and drawing, so
+ * both see the same tree and each component is called once per render.
+ * A component that returns `null` is dropped, exactly like a `null` child.
+ */
+async function resolveTree(element: JSXElement): Promise<ResolvedElement | null> {
+  const resolved = await resolveComponent(element);
+  if (resolved === null) return null;
+
+  const children = await Promise.all(childElements(resolved.props.children).map(resolveTree));
+  return {
+    type: resolved.type as string,
+    props: resolved.props,
+    children: children.filter((child): child is ResolvedElement => child !== null),
+  };
+}
+
+/** The element children, without null/undefined, strings and numbers. */
+function childElements(children: JSXChildren | undefined): JSXElement[] {
   if (children == null) return [];
-
   const arr = Array.isArray(children) ? children : [children];
-
-  const filtered = (arr as unknown[]).flat(Infinity).filter((child): child is JSXElement => {
-    // Filter out null/undefined
-    if (child == null) return false;
-    // Keep objects (elements)
-    if (typeof child === "object") return true;
-    // Primitives (string/number) are handled separately
-    return false;
-  });
-
-  return Promise.all(filtered.map(resolveElement));
+  return (arr as unknown[])
+    .flat(Infinity)
+    .filter((child): child is JSXElement => child != null && typeof child === "object");
 }
 
 /**
@@ -74,13 +95,9 @@ function getTextContent(children: JSXChildren | undefined): string {
  *
  * For text elements, height is automatically calculated from font size if not specified.
  */
-async function buildLayoutTree(element: JSXElement): Promise<LayoutNode> {
-  const resolved = await resolveElement(element);
-  const { type, props } = resolved;
-
-  // Build children layout nodes
-  const childElements = await flattenChildren(props.children);
-  const childNodes = await Promise.all(childElements.map(buildLayoutTree));
+function buildLayoutTree(element: ResolvedElement): LayoutNode {
+  const { type, props } = element;
+  const childNodes = element.children.map(buildLayoutTree);
 
   // Calculate automatic height for text elements based on font size
   // Line height is approximately 1.2x font size
@@ -271,20 +288,16 @@ function drawLineChart(props: LineChartProps, box: LayoutBox, canvas: Canvas): v
  * @param canvas - The canvas to draw to
  */
 async function drawElement(
-  element: JSXElement,
+  element: ResolvedElement,
   layout: LayoutResult,
   canvas: Canvas,
 ): Promise<void> {
-  const resolved = await resolveElement(element);
-  const { type, props } = resolved;
+  const { type, props } = element;
   const { box } = layout;
 
   // Handle fragment - just draw children
   if (type === "fragment") {
-    const childElements = await flattenChildren(props.children);
-    for (let i = 0; i < childElements.length; i++) {
-      await drawElement(childElements[i], layout.children[i], canvas);
-    }
+    await drawChildren(element, layout, canvas);
     return;
   }
 
@@ -298,10 +311,7 @@ async function drawElement(
   switch (type) {
     case "view": {
       // View is just a container - draw children
-      const childElements = await flattenChildren(props.children);
-      for (let i = 0; i < childElements.length; i++) {
-        await drawElement(childElements[i], layout.children[i], canvas);
-      }
+      await drawChildren(element, layout, canvas);
       break;
     }
 
@@ -356,13 +366,19 @@ async function drawElement(
     default: {
       // Unknown element type - try to render children anyway
       console.warn(`[Render] Unknown element type: ${type}`);
-      const childElements = await flattenChildren(props.children);
-      for (let i = 0; i < childElements.length; i++) {
-        if (layout.children[i]) {
-          await drawElement(childElements[i], layout.children[i], canvas);
-        }
-      }
+      await drawChildren(element, layout, canvas);
     }
+  }
+}
+
+/** Draw an element's children; layout.children has one entry per child. */
+async function drawChildren(
+  element: ResolvedElement,
+  layout: LayoutResult,
+  canvas: Canvas,
+): Promise<void> {
+  for (let i = 0; i < element.children.length; i++) {
+    await drawElement(element.children[i], layout.children[i], canvas);
   }
 }
 
@@ -379,6 +395,8 @@ async function drawElement(
  *
  * @param element - The root JSX element to render
  * @param canvas - The canvas to render to
+ * @throws If the root resolves to `null`: an empty canvas would reach the
+ *   panel as a blank frame, so `render()` refuses instead, naming the component.
  *
  * @example
  * ```typescript
@@ -409,10 +427,15 @@ export async function render(
   canvas: Canvas,
 ): Promise<void> {
   // Phase 1: Resolve components
-  const resolved = await resolveElement(await element);
+  const root = await element;
+  const resolved = await resolveTree(root);
+  if (resolved === null) {
+    const name = typeof root.type === "function" ? root.type.name || "anonymous" : root.type;
+    throw new Error(`render(): the root component <${name}> returned null; nothing to render`);
+  }
 
   // Phase 2: Build layout tree and calculate positions
-  const layoutTree = await buildLayoutTree(resolved);
+  const layoutTree = buildLayoutTree(resolved);
   const engine = getLayoutEngine();
   const container: LayoutBox = {
     x: 0,

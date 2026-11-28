@@ -118,3 +118,128 @@ test("text exactly as wide as its box is drawn whole, not cut over a sub-pixel",
   // The house's roof has ink in the top part of the box; an ellipsis would not.
   expect(hasInk(canvas, 0, 0, 24, 10)).toBe(true);
 });
+
+function Nothing() {
+  return null;
+}
+
+async function NothingLater() {
+  await Promise.resolve();
+  return null;
+}
+
+/** A component that returns a component that renders nothing. */
+function Wrapper() {
+  return <NothingLater />;
+}
+
+function bar(label: string) {
+  return (
+    <text size={20} background="black" color="white">
+      {label}
+    </text>
+  );
+}
+
+/** A component that renders nothing renders exactly like a tree without it. */
+test("a component returning null (sync or async) takes no space and no gap", async () => {
+  const without = new Canvas(300, 200);
+  await render(
+    <view direction="column" gap={12} padding={8} background="white">
+      {bar("A")}
+      {bar("B")}
+      {bar("C")}
+    </view>,
+    without,
+  );
+
+  const withNull = new Canvas(300, 200);
+  await render(
+    <view direction="column" gap={12} padding={8} background="white">
+      <Nothing />
+      {bar("A")}
+      <NothingLater />
+      <Nothing />
+      {bar("B")}
+      {bar("C")}
+      <NothingLater />
+    </view>,
+    withNull,
+  );
+
+  expect(Buffer.from(withNull.getImageData().data)).toEqual(
+    Buffer.from(without.getImageData().data),
+  );
+});
+
+test("a component that returns another component that returns null renders nothing", async () => {
+  const expected = new Canvas(200, 100);
+  await render(
+    <view direction="row" gap={20} background="white">
+      <text size={20}>A</text>
+      <text size={20}>B</text>
+    </view>,
+    expected,
+  );
+
+  const actual = new Canvas(200, 100);
+  await render(
+    <view direction="row" gap={20} background="white">
+      <text size={20}>A</text>
+      <Wrapper />
+      <text size={20}>B</text>
+    </view>,
+    actual,
+  );
+
+  expect(Buffer.from(actual.getImageData().data)).toEqual(
+    Buffer.from(expected.getImageData().data),
+  );
+});
+
+test("each component is called once per render", async () => {
+  const Counted = vi.fn(() => <text size={20}>Hi</text>);
+  await render(
+    <view>
+      <Counted />
+    </view>,
+    new Canvas(100, 40),
+  );
+  expect(Counted).toHaveBeenCalledTimes(1);
+});
+
+test("a root component returning null is an error naming the component", async () => {
+  await expect(render(<Nothing />, new Canvas(100, 40))).rejects.toThrow(
+    "the root component <Nothing> returned null",
+  );
+  await expect(render(<NothingLater />, new Canvas(100, 40))).rejects.toThrow(
+    "the root component <NothingLater> returned null",
+  );
+});
+
+test("a null component inside a text does not change its width", async () => {
+  const expected = new Canvas(200, 40);
+  await render(
+    <view direction="row" align="start" background="white">
+      <text size={20} background="black" color="white">
+        Hello
+      </text>
+    </view>,
+    expected,
+  );
+
+  const actual = new Canvas(200, 40);
+  await render(
+    <view direction="row" align="start" background="white">
+      <text size={20} background="black" color="white">
+        Hello
+        <NothingLater />
+      </text>
+    </view>,
+    actual,
+  );
+
+  expect(Buffer.from(actual.getImageData().data)).toEqual(
+    Buffer.from(expected.getImageData().data),
+  );
+});
