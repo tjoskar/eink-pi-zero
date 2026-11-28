@@ -13,6 +13,7 @@ import {
   MOCK_OPEN_METEO_UV_RESPONSE,
   MOCK_TIBBER_RESPONSE,
 } from "./__fixtures__/mock-api-responses.ts";
+import { MOCK_SMHI_WARNINGS, warningsOverTheHouse } from "./__fixtures__/smhi-warnings.ts";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assertSnapshot } from "../test/snapshot-utils.ts";
@@ -58,11 +59,17 @@ vi.mock("node:fs", async (importOriginal) => {
 });
 
 let restoreRequest: () => void;
+/** The SMHI warnings response (undefined: 503); the real one covers nothing near the house. */
+let smhiWarnings: unknown = MOCK_SMHI_WARNINGS;
 
 const mockFetch: RequestFn = async (input, _init) => {
   const url =
     typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
 
+  if (url.includes("opendata-download-warnings.smhi.se")) {
+    if (smhiWarnings === undefined) return new Response("down", { status: 503 });
+    return Response.json(smhiWarnings);
+  }
   if (url.includes("smhi.se")) {
     return Response.json(MOCK_SMHI_RESPONSE);
   }
@@ -148,4 +155,36 @@ test("home dashboard with no Readings received yet", async () => {
     snapshotsDir: SNAPSHOTS_DIR,
     name: "home-dashboard-no-readings",
   });
+});
+
+test("home dashboard with a Weather warning", async () => {
+  smhiWarnings = warningsOverTheHouse(
+    {
+      level: "ORANGE",
+      start: new Date(2026, 2, 7, 13),
+      end: new Date(2026, 2, 8, 6),
+      description: "Mycket kraftiga vindbyar",
+    },
+    { level: "YELLOW", start: new Date(2026, 2, 7, 18), description: "Snöfall" },
+  );
+  try {
+    assertSnapshot(await renderApp(), {
+      snapshotsDir: SNAPSHOTS_DIR,
+      name: "home-dashboard-weather-warning",
+    });
+  } finally {
+    smhiWarnings = MOCK_SMHI_WARNINGS;
+  }
+});
+
+test("a failing warnings endpoint leaves the layout unchanged", async () => {
+  smhiWarnings = undefined;
+  try {
+    assertSnapshot(await renderApp(), {
+      snapshotsDir: SNAPSHOTS_DIR,
+      name: "home-dashboard",
+    });
+  } finally {
+    smhiWarnings = MOCK_SMHI_WARNINGS;
+  }
 });

@@ -5,6 +5,7 @@ The author's own home display: weather, device status and household readings on 
 ## Data sources
 
 - Forecast: [SMHI open data](https://www.smhi.se/data/oppna-data), point forecast snow1g v1, CC BY 4.0. No API key.
+- Weather warnings: [SMHI open data](https://www.smhi.se/data/oppna-data), impact-based warnings (`ibww` v1), CC BY 4.0. No API key. Shows the highest yellow, orange or red warning whose area covers `WEATHER_LAT`/`WEATHER_LON`, current or starting within 24 h, plus `+N` for the rest; `MESSAGE` (e.g. water shortage) never shows. It appears and clears at the next scheduled render.
 - UV index: [Open-Meteo.com](https://open-meteo.com/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). No API key for non-commercial use.
 - Day boundaries ("rest of today", the five days) and sun times use the Pi's time zone, which must be Europe/Stockholm (the Raspberry Pi OS setting).
 - Current outdoor temperature: the `controlpanel/reading/outdoor_temperature` Reading from Home Assistant, a plain number; SMHI's temperature until it arrives.
