@@ -3,17 +3,18 @@
  *
  * Composes all sections into a 3-column layout for the 800x480 e-ink display:
  *   Left   — device status icons (narrow column)
- *   Center — weather (current + forecast) and dishes
+ *   Center — weather (current + forecast) and the climate block
  *   Right  — electricity (price chart + consumption), garbage, last-update
  *
- * Each section fetches its own data (async components run in parallel).
+ * Each section fetches its own data (async components run in parallel);
+ * the climate block reads Readings received over MQTT.
  */
 
 import { Canvas, render } from "@tjoskar/eink";
 import { DeviceColumn } from "./components/devices/devices.tsx";
 import { WeatherSection } from "./components/weather/weather.tsx";
 import { ElectricitySection } from "./components/electricity/electricity.tsx";
-import { DishesSection } from "./components/dishes/dishes.tsx";
+import { ClimateSection } from "./components/climate/climate.tsx";
 import { GarbageSection } from "./components/garbage/garbage.tsx";
 import { LastUpdate } from "./components/last-update.tsx";
 
@@ -25,10 +26,10 @@ function App() {
         <DeviceColumn />
       </view>
 
-      {/* Center column — weather + dishes */}
-      <view flex={1} direction="column" gap={12}>
+      {/* Center column — weather + climate */}
+      <view flex={1} direction="column" gap={28}>
         <WeatherSection />
-        <DishesSection />
+        <ClimateSection />
       </view>
 
       {/* Right column — electricity, garbage, last-update */}

@@ -44,7 +44,7 @@ The repo includes several examples to get you started:
 - `examples/hello-world-with-button/` — Adds a physical button interaction
 - `examples/fetch-example-openweather/` — Fetches weather data and renders it
 - `examples/mqtt-device-status/` — Listens for MQTT events and updates the display
-- `dashboard/` — A complete personal dashboard with weather, electricity prices, meal plans, garbage collection, and device status. See it as a reference for how to build a complete app, but you'll want to create your own to match your setup.
+- `dashboard/` — A complete personal dashboard with weather, electricity prices, indoor climate, garbage collection, and device status. See it as a reference for how to build a complete app, but you'll want to create your own to match your setup.
 
 ## Hello World
 

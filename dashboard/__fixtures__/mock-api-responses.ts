@@ -132,11 +132,3 @@ export const MOCK_TIBBER_RESPONSE = {
     },
   },
 };
-
-export const MOCK_DISHES_RESPONSE = [
-  "Köttbullar med potatismos",
-  "Laxfilé med citronsås",
-  "Pasta carbonara",
-  "Kycklinggryta med ris",
-  "Vegetarisk lasagne",
-];

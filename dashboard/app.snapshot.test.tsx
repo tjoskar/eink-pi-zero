@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, test, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, test, vi } from "vitest";
 import {
   registerFont,
   registerIconFont,
@@ -12,7 +12,6 @@ import {
   MOCK_SMHI_RESPONSE,
   MOCK_OPEN_METEO_UV_RESPONSE,
   MOCK_TIBBER_RESPONSE,
-  MOCK_DISHES_RESPONSE,
 } from "./__fixtures__/mock-api-responses.ts";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,7 +19,15 @@ import { assertSnapshot } from "../test/snapshot-utils.ts";
 import { overrideConfig } from "./config.ts";
 import { renderApp } from "./app.tsx";
 import { setConfirmedState, setEndTime } from "./components/devices/devices.tsx";
-import { OUTDOOR_TEMPERATURE_TOPIC, setReading } from "./readings.ts";
+import {
+  ATTIC_TOPICS,
+  FOOD_CELLAR_TOPICS,
+  LAUNDRY_ROOM_TOPICS,
+  LIVING_ROOM_TOPICS,
+  OUTDOOR_TEMPERATURE_TOPIC,
+  readingsState,
+  setReading,
+} from "./readings.ts";
 import { setHaStatus } from "./offline.tsx";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -65,9 +72,6 @@ const mockFetch: RequestFn = async (input, _init) => {
   if (url.includes("tibber.com")) {
     return Response.json(MOCK_TIBBER_RESPONSE);
   }
-  if (url.includes("matsedel")) {
-    return Response.json(MOCK_DISHES_RESPONSE);
-  }
 
   throw new Error(`Unexpected network request: ${url}`);
 };
@@ -77,7 +81,6 @@ beforeAll(() => {
     tibberToken: "test-token",
     weatherLat: "59.3293",
     weatherLon: "18.0686",
-    dishesApiUrl: "https://matsedel.example.com/api",
   });
   setTheme({ ...EINK_BW_THEME, defaultFont: "Noto Sans" });
   registerFont(fontPath("noto-sans-regular.ttf"), "Noto Sans");
@@ -91,7 +94,9 @@ afterAll(() => {
   vi.useRealTimers();
 });
 
-test("home dashboard renders consistently", async () => {
+/** Every Device on, every End time slot in use and every Reading set: the fullest layout. */
+function setFullState(): void {
+  readingsState.set(new Map());
   // Every End time slot in use: the column at its tallest.
   for (const device of ["washing_machine", "dryer", "dishwasher", "printer", "engine_heater"]) {
     setConfirmedState(`controlpanel/statechange/${device}`, true);
@@ -101,7 +106,22 @@ test("home dashboard renders consistently", async () => {
   setEndTime("controlpanel/end_time/printer", "2026-03-07T17:20:00Z");
 
   setReading(OUTDOOR_TEMPERATURE_TOPIC, "4.2");
+  const readings: [string, string][] = [
+    [LIVING_ROOM_TOPICS.temperature, "21.4"],
+    [LIVING_ROOM_TOPICS.humidity, "38"],
+    [LAUNDRY_ROOM_TOPICS.temperature, "22.0"],
+    [LAUNDRY_ROOM_TOPICS.humidity, "41"],
+    [ATTIC_TOPICS.temperature, "10.3"],
+    [ATTIC_TOPICS.humidity, "62"],
+    [FOOD_CELLAR_TOPICS.temperature, "6.3"],
+    [FOOD_CELLAR_TOPICS.humidity, "78"],
+  ];
+  for (const [topic, value] of readings) setReading(topic, value);
+}
 
+beforeEach(setFullState);
+
+test("home dashboard renders consistently", async () => {
   const actualPng = await renderApp();
 
   assertSnapshot(actualPng, {
@@ -120,4 +140,12 @@ test("home dashboard with the Offline mark", async () => {
   } finally {
     setHaStatus("online");
   }
+});
+
+test("home dashboard with no Readings received yet", async () => {
+  readingsState.set(new Map());
+  assertSnapshot(await renderApp(), {
+    snapshotsDir: SNAPSHOTS_DIR,
+    name: "home-dashboard-no-readings",
+  });
 });
