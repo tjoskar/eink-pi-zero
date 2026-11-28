@@ -1,9 +1,9 @@
 /**
  * Home Dashboard — Main entry point.
  *
- * Combines MQTT device status with periodic data refreshes (weather,
- * electricity prices, dishes, garbage schedule) to drive a single
- * e-ink dashboard display.
+ * Combines MQTT device status and Readings with periodic data refreshes
+ * (weather, electricity prices, garbage schedule) to drive a single e-ink
+ * dashboard display.
  */
 import { renderApp } from "./app.tsx";
 import { connectMqtt } from "./mqtt.ts";
@@ -41,7 +41,7 @@ registerIconFont();
 const ENGINE_HEATER_BUTTON_PIN = 21;
 const ENGINE_HEATER_LED_PIN = 13;
 
-/** Periodic refresh interval for weather/electricity/dishes data (1 hour) */
+/** Periodic refresh interval for weather/electricity data (1 hour) */
 const REFRESH_INTERVAL_MS = 3_600_000;
 
 let isUpdating = false;

@@ -11,6 +11,19 @@ const READING_PREFIX = "controlpanel/reading/";
 export const READING_TOPICS = `${READING_PREFIX}#`;
 export const OUTDOOR_TEMPERATURE_TOPIC = `${READING_PREFIX}outdoor_temperature`;
 
+function roomTopics(room: string): { temperature: string; humidity: string } {
+  return {
+    temperature: `${READING_PREFIX}${room}_temperature`,
+    humidity: `${READING_PREFIX}${room}_humidity`,
+  };
+}
+
+/** Each room's temperature (one decimal) and humidity (integer) Readings. */
+export const LIVING_ROOM_TOPICS = roomTopics("living_room");
+export const LAUNDRY_ROOM_TOPICS = roomTopics("laundry_room");
+export const ATTIC_TOPICS = roomTopics("attic");
+export const FOOD_CELLAR_TOPICS = roomTopics("food_cellar");
+
 export const readingsState = createState(new Map<string, number>());
 
 export function isReadingTopic(topic: string): boolean {

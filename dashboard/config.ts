@@ -8,7 +8,6 @@ const _config = {
   weatherLon: process.env.WEATHER_LON ?? "",
   cacheDuration: Number(process.env.CACHE_DURATION ?? 3600),
   apiTimeout: Number(process.env.API_TIMEOUT ?? 1_000),
-  dishesApiUrl: process.env.DISHES_API_URL ?? "",
   renderOnce: process.env.RENDER_ONCE === "1",
 };
 
