@@ -103,7 +103,7 @@ async function fetchTibberPrices(): Promise<TibberResponse | null> {
       Authorization: `Bearer ${token}`,
     },
     body: JSON.stringify({ query: TIBBER_QUERY }),
-    timeout: 1_000,
+    timeout: config.apiTimeout,
     label: "Tibber",
   });
 }
