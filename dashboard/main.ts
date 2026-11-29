@@ -113,9 +113,10 @@ async function main(): Promise<void> {
     return;
   }
 
-  // Until the first render starts, messages only update state: the retained
-  // Confirmed states and End times arrive at connect and belong in the first
-  // frame, not in a second one right after it.
+  // Until the first render starts, messages only update state (and the
+  // engine-heater LED), never trigger a render: the retained Confirmed states
+  // and End times arrive at connect and belong in the first frame, not in a
+  // second one right after it.
   let started = false;
 
   // Declared before `mqtt` so it is disposed after it: no Confirmed state can
@@ -181,7 +182,7 @@ async function main(): Promise<void> {
 
   const timedOut = await Promise.race([
     mqtt.ready.then(() => false),
-    delay(STARTUP_MQTT_WAIT_MS, true, { ref: false }),
+    delay(STARTUP_MQTT_WAIT_MS, true),
   ]);
   if (timedOut) console.log("MQTT not ready — rendering without retained state");
 

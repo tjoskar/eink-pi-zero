@@ -76,6 +76,8 @@ export function connectMqtt(opts: {
   client.on("connect", () => {
     opts.onConnectionChange(true);
     console.log(`Connected to MQTT broker. Subscribing to ${opts.topics.join(", ")}`);
+    // Runs on every (re)connect and on a failed subscribe too; only the first
+    // call resolves `ready`, later ones are no-ops.
     client.subscribe(opts.topics, () => setTimeout(resolveReady, RETAINED_SETTLE_MS));
     client.publish(STATUS_TOPIC, "online", { qos: 1, retain: true });
   });

@@ -4,7 +4,7 @@ The author's own home display: weather, device status and household readings on 
 
 ## Rendering
 
-Every frame is a 4-gray full refresh (`gray4` render mode), about 4 s, also the Pending render after a button press. Before the first render after start, and the first render each day from 05:00, the panel gets a Clear (a white mono full refresh) to wipe the ghosting 4-gray refreshes leave. At start the Dashboard connects to the broker before the first render and waits for the retained states (at most 5 s), so a start gives exactly the Clear and one frame; messages received before the first render never trigger another. Scheduled renders pause 00:00–05:00. `RENDER_ONCE=1` never connects to the broker and costs two refreshes: the Clear and the frame.
+Every frame is a 4-gray full refresh (`gray4` render mode), about 4 s, also the Pending render after a button press. Before the first render after start, and the first render each day from 05:00, the panel gets a Clear (a white mono full refresh) to wipe the ghosting 4-gray refreshes leave. At start the Dashboard connects to the broker before the first render and waits for its retained messages (at most 5 s), so with the broker up a start gives exactly the Clear and one frame; messages received before the first render never trigger another. Retained messages that arrive after the wait (broker slow or down) trigger a render as usual. Scheduled renders pause 00:00–05:00. `RENDER_ONCE=1` never connects to the broker and costs two refreshes: the Clear and the frame.
 
 ## Data sources
 
