@@ -11,6 +11,13 @@ const RENDER_DEBOUNCE_MS = 3000;
  */
 const STATUS_TOPIC = "controlpanel/status";
 
+/**
+ * How long after the subscribe is acknowledged the retained messages are
+ * given to arrive. The broker sends them right after the SUBACK, so on a LAN
+ * this is generous.
+ */
+const RETAINED_SETTLE_MS = 500;
+
 function createDebouncedUpdater(onUpdate: () => void): {
   schedule: () => void;
   [Symbol.dispose]: () => void;
@@ -40,11 +47,20 @@ export function connectMqtt(opts: {
   onUpdate: () => void;
   /** The broker connection was made (true) or lost (false); false first, before connecting. */
   onConnectionChange: (connected: boolean) => void;
-}): { publish: (topic: string, payload: string) => void } & AsyncDisposable {
+}): {
+  publish: (topic: string, payload: string) => void;
+  /**
+   * Resolves once the first subscribe is acknowledged and the retained
+   * messages have had a moment to arrive. Never rejects; never resolves if
+   * the broker cannot be reached, so callers bound the wait themselves.
+   */
+  ready: Promise<void>;
+} & AsyncDisposable {
   const url = `mqtt://${config.mqttHost}:${config.mqttPort}`;
   console.log(`Connecting to MQTT broker at ${url}...`);
 
   const debouncer = createDebouncedUpdater(opts.onUpdate);
+  const { promise: ready, resolve: resolveReady } = Promise.withResolvers<void>();
   opts.onConnectionChange(false);
 
   const client = mqtt.connect(url, {
@@ -60,7 +76,9 @@ export function connectMqtt(opts: {
   client.on("connect", () => {
     opts.onConnectionChange(true);
     console.log(`Connected to MQTT broker. Subscribing to ${opts.topics.join(", ")}`);
-    client.subscribe(opts.topics);
+    // Runs on every (re)connect and on a failed subscribe too; only the first
+    // call resolves `ready`, later ones are no-ops.
+    client.subscribe(opts.topics, () => setTimeout(resolveReady, RETAINED_SETTLE_MS));
     client.publish(STATUS_TOPIC, "online", { qos: 1, retain: true });
   });
 
@@ -88,6 +106,7 @@ export function connectMqtt(opts: {
   });
 
   return {
+    ready,
     publish(topic: string, payload: string) {
       client.publish(topic, payload);
     },

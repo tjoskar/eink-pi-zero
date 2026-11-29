@@ -35,6 +35,7 @@ import {
   fontPath,
 } from "@tjoskar/eink";
 import { once } from "node:events";
+import { setTimeout as delay } from "node:timers/promises";
 
 setTheme({ ...EINK_BW_THEME, defaultFont: "Noto Sans" });
 registerFont(fontPath("noto-sans-regular.ttf"), "Noto Sans");
@@ -45,6 +46,12 @@ const ENGINE_HEATER_LED_PIN = 13;
 
 /** Periodic refresh interval for weather/electricity data (1 hour) */
 const REFRESH_INTERVAL_MS = 3_600_000;
+
+/**
+ * The longest the first render waits for the broker and its retained
+ * messages, so an unreachable broker never holds up the first frame for long.
+ */
+const STARTUP_MQTT_WAIT_MS = 5_000;
 
 let isUpdating = false;
 let renderQueued = false;
@@ -99,13 +106,18 @@ async function updateDisplay(): Promise<void> {
 async function main(): Promise<void> {
   await using _hardware = await initHardware();
 
-  console.log("Rendering initial dashboard...");
-  await updateDisplay();
-
   if (config.renderOnce) {
+    console.log("Rendering dashboard once...");
+    await updateDisplay();
     console.log("Render-once mode — exiting.");
     return;
   }
+
+  // Until the first render starts, messages only update state (and the
+  // engine-heater LED), never trigger a render: the retained Confirmed states
+  // and End times arrive at connect and belong in the first frame, not in a
+  // second one right after it.
+  let started = false;
 
   // Declared before `mqtt` so it is disposed after it: no Confirmed state can
   // reach a disposed heater. It only publishes on a button press, and the
@@ -133,37 +145,50 @@ async function main(): Promise<void> {
 
   await using mqtt = connectMqtt({
     topics: [STATECHANGE_TOPICS, END_TIME_TOPICS, READING_TOPICS, HA_STATUS_TOPIC],
-    onMessage(topic, payload) {
-      // A Reading and the Offline mark show at the next scheduled render,
-      // never trigger one.
-      if (isReadingTopic(topic)) {
-        setReading(topic, payload);
-        return false;
-      }
-      if (topic === HA_STATUS_TOPIC) {
-        console.log(`Home Assistant status: ${payload}`);
-        setHaStatus(payload);
-        return false;
-      }
-      if (isEndTimeTopic(topic)) return setEndTime(topic, payload);
-
-      const value = payload.toLowerCase();
-      if (value !== "on" && value !== "off") return false;
-      const on = value === "on";
-
-      if (topic === ENGINE_HEATER_TOPIC) {
-        console.log(`Engine Heater Confirmed state: ${on ? "ON" : "OFF"}`);
-        return heater.confirmed(on);
-      }
-
-      return setConfirmedState(topic, on);
-    },
+    onMessage: (topic, payload) => handleMessage(topic, payload) && started,
     onUpdate: () =>
       updateDisplay().catch((err) =>
         console.error("Render error", err instanceof Error ? err : undefined),
       ),
     onConnectionChange: (connected) => (connected ? brokerConnected() : brokerLost()),
   });
+
+  /** Store a message; returns true if it should trigger a render. */
+  function handleMessage(topic: string, payload: string): boolean {
+    // A Reading and the Offline mark show at the next scheduled render,
+    // never trigger one.
+    if (isReadingTopic(topic)) {
+      setReading(topic, payload);
+      return false;
+    }
+    if (topic === HA_STATUS_TOPIC) {
+      console.log(`Home Assistant status: ${payload}`);
+      setHaStatus(payload);
+      return false;
+    }
+    if (isEndTimeTopic(topic)) return setEndTime(topic, payload);
+
+    const value = payload.toLowerCase();
+    if (value !== "on" && value !== "off") return false;
+    const on = value === "on";
+
+    if (topic === ENGINE_HEATER_TOPIC) {
+      console.log(`Engine Heater Confirmed state: ${on ? "ON" : "OFF"}`);
+      return heater.confirmed(on);
+    }
+
+    return setConfirmedState(topic, on);
+  }
+
+  const timedOut = await Promise.race([
+    mqtt.ready.then(() => false),
+    delay(STARTUP_MQTT_WAIT_MS, true),
+  ]);
+  if (timedOut) console.log("MQTT not ready — rendering without retained state");
+
+  console.log("Rendering initial dashboard...");
+  started = true;
+  await updateDisplay();
 
   await onButtonPress(ENGINE_HEATER_BUTTON_PIN, () => heater.press());
 
