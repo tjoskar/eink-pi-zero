@@ -17,6 +17,7 @@
 
 import * as readline from "node:readline";
 import { initHardware, onButtonPress, setLed, renderToDisplay } from "../src/hardware.ts";
+import { existsSync } from "node:fs";
 import { Canvas } from "../src/canvas/napi-canvas.ts";
 
 const rl = readline.createInterface({
@@ -74,6 +75,10 @@ async function handleCommand(line: string): Promise<boolean> {
         const variant = parts[2]?.toLowerCase();
         if (!path || (variant && variant !== "fast" && variant !== "gray4")) {
           console.log("Usage: render <path> [fast|gray4]");
+          break;
+        }
+        if (!existsSync(path)) {
+          console.log(`No such file: ${path}`); // never a blank refresh for a typo
           break;
         }
         console.log(`Rendering ${path}${variant ? ` (${variant})` : ""}...`);

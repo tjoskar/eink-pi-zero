@@ -2,14 +2,17 @@
  * Render modes on the canvas, black box: `render()` and `Canvas` only.
  * What reaches the panel in each mode is tested in `hardware.test.ts`.
  */
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PNG } from "pngjs";
-import { expect, test } from "vitest";
+import { afterAll, expect, test } from "vitest";
 import { Canvas, render, type RenderMode } from "./mod.ts";
 
 const LEVELS = [0, 85, 170, 255];
+const dir = mkdtempSync(join(tmpdir(), "eink-"));
+afterAll(() => rmSync(dir, { recursive: true }));
+let files = 0;
 
 /** A PNG file of one gray, or of a left-to-right black-to-white gradient. */
 function pngFile(width: number, height: number, gray: number | "gradient"): string {
@@ -21,7 +24,7 @@ function pngFile(width: number, height: number, gray: number | "gradient"): stri
       png.data.set([value, value, value, 255], p);
     }
   }
-  const path = join(mkdtempSync(join(tmpdir(), "eink-")), "image.png");
+  const path = join(dir, `image-${files++}.png`);
   writeFileSync(path, PNG.sync.write(png));
   return path;
 }

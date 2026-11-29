@@ -424,6 +424,14 @@ test("lines held by another app: a clear error, and nothing is left requested", 
   expect(kernel.requested.size).toBe(0);
 });
 
+test("a canvas that is not 800x480 is rejected at once, without waking the panel", async () => {
+  await init();
+  await expect(renderToDisplay(Canvas.create(480, 800, { mode: "mono" }))).rejects.toThrow(
+    /480x800, the panel is 800x480/,
+  );
+  expect(kernel.log.some((op) => op.op === "spi")).toBe(false);
+});
+
 test("the hardware must be initialized first", async () => {
   await expect(renderToDisplay(WHITE)).rejects.toThrow(/initHardware/);
 });

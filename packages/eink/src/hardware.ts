@@ -11,6 +11,7 @@ import { writeFile } from "node:fs/promises";
 import { clock } from "./clock.ts";
 import { IS_MOCK } from "./env.ts";
 import type { Canvas } from "./canvas/napi-canvas.ts";
+import { HEIGHT, WIDTH } from "./driver/epd.ts";
 import type { Frame, Panel } from "./driver/panel.ts";
 
 /** Button press callback type */
@@ -285,6 +286,12 @@ export async function initHardware(options: HardwareOptions = {}): Promise<Hardw
  */
 export function renderToDisplay(canvas: Canvas, options: RenderOptions = {}): Promise<void> {
   try {
+    // Before the refresh guard, so a bad frame never waits or counts as a render.
+    if (canvas.width !== WIDTH || canvas.height !== HEIGHT) {
+      throw new Error(
+        `[hardware] the canvas is ${canvas.width}x${canvas.height}, the panel is ${WIDTH}x${HEIGHT}`,
+      );
+    }
     return current().render({ png: canvas.toPng(), mode: canvas.mode }, options);
   } catch (err) {
     return Promise.reject(err);
