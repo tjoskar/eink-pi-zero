@@ -10,6 +10,7 @@ import { GPIO_V2_LINE_FLAG_INPUT, GPIO_V2_LINE_FLAG_OUTPUT } from "./driver/abi.
 import { kernel, type Op } from "./driver/syscalls.fake.ts";
 import {
   Canvas,
+  clearDisplay,
   initHardware,
   onButtonPress,
   REFRESH_LOOP_EXIT_CODE,
@@ -209,6 +210,20 @@ test("renders cycle: the first clears, then 5 fast and 1 normal", async () => {
     seen.push(["mono-clear", "mono-normal", "mono-fast"].find((g) => golden(g) === view) ?? "?");
   }
   expect(seen).toEqual(["mono-clear", ...Array(5).fill("mono-fast"), "mono-normal"]);
+});
+
+test("clearDisplay draws a white normal refresh and logs it as a clear", async () => {
+  await init();
+  await run(renderToDisplay(await fixture("mono.png")));
+  const log = vi.spyOn(console, "log");
+  kernel.log = [];
+  await run(clearDisplay());
+  const cleared = panelView(kernel.log);
+  kernel.log = [];
+  await run(renderToDisplay(WHITE, { fast: false, clear: false }));
+  expect(cleared).toBe(panelView(kernel.log));
+  expect(log).toHaveBeenCalledWith("[hardware] Render #1 complete (clear)");
+  expect(log).toHaveBeenCalledWith("[hardware] Render #2 complete (normal)");
 });
 
 test("SPI runs in mode 0 with 8 bits at 4 MHz, in transfers of at most 4096 bytes", async () => {

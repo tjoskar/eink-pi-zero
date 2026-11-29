@@ -12,7 +12,7 @@ import { PNG } from "pngjs";
 import { clock } from "./clock.ts";
 import { IS_MOCK } from "./env.ts";
 import { quantizeGray4 } from "./gray4.ts";
-import type { Canvas } from "./canvas/napi-canvas.ts";
+import { Canvas } from "./canvas/napi-canvas.ts";
 import { HEIGHT, WIDTH } from "./driver/epd.ts";
 import type { Frame, Panel } from "./driver/panel.ts";
 
@@ -61,8 +61,8 @@ export interface HardwareHandle extends AsyncDisposable {
 
 type PanelApi = Pick<Panel, "render" | "setLed" | "watchButton" | "release">;
 
-/** A canvas as it was when `renderToDisplay` was called. */
-type Image = Pick<Frame, "png" | "mode">;
+/** A canvas as it was when `renderToDisplay` was called; `isClear` only changes the log. */
+type Image = Pick<Frame, "png" | "mode"> & { isClear?: boolean };
 
 /** How often to use normal init instead of fast, counted in renders. */
 const NORMAL_INIT_INTERVAL = 6;
@@ -145,7 +145,8 @@ class Hardware {
           await this.#panel.render(frame, () => {
             if (signal.aborted) throw new Error("[hardware] render stopped: cleaning up");
           });
-          console.log(`[hardware] Render #${this.#renderCount} complete (${describe(frame)})`);
+          const what = image.isClear ? "clear" : describe(frame);
+          console.log(`[hardware] Render #${this.#renderCount} complete (${what})`);
           this.#renderCount++;
           for (const w of waiters) w.resolve();
         } catch (err) {
@@ -295,6 +296,20 @@ export function renderToDisplay(canvas: Canvas, options: RenderOptions = {}): Pr
       );
     }
     return current().render({ png: canvas.toPng(), mode: canvas.mode }, options);
+  } catch (err) {
+    return Promise.reject(err);
+  }
+}
+
+/**
+ * Clear the panel: a white mono full refresh (normal init), logged as
+ * `(clear)`. Counts as a render for the refresh guard.
+ */
+export function clearDisplay(): Promise<void> {
+  try {
+    const white = Canvas.create(WIDTH, HEIGHT, { mode: "mono" });
+    const image = { png: white.toPng(), mode: "mono" as const, isClear: true };
+    return current().render(image, { fast: false, clear: false });
   } catch (err) {
     return Promise.reject(err);
   }
