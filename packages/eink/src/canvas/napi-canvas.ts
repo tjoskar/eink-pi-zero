@@ -9,16 +9,25 @@ import {
 } from "@napi-rs/canvas";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { ditherGray4 } from "../gray4.ts";
 
-/** Default display dimensions (Waveshare 7.5" V2) */
-export const DEFAULT_WIDTH = 800;
-export const DEFAULT_HEIGHT = 480;
+/**
+ * How a canvas's image reaches the panel: `mono` (black and white; the whole
+ * frame is dithered when sent) or `gray4` (four gray levels; images are
+ * dithered as they are drawn, everything else goes to the nearest level).
+ */
+export type RenderMode = "mono" | "gray4";
+
+export interface CanvasOptions {
+  /** Required: every app chooses its render mode. */
+  mode: RenderMode;
+}
 
 /**
  *
  * @example
  * ```typescript
- * const canvas = new Canvas(800, 480);
+ * const canvas = new Canvas(800, 480, { mode: "mono" });
  * canvas.setFont("bold 24px sans-serif");
  * canvas.fillText("Hello World", 100, 100);
  *
@@ -29,6 +38,7 @@ export const DEFAULT_HEIGHT = 480;
 export class Canvas {
   readonly width: number;
   readonly height: number;
+  readonly mode: RenderMode;
 
   private canvas: NapiRsCanvas;
   private ctx: SKRSContext2D;
@@ -36,9 +46,13 @@ export class Canvas {
   /** Cache for loaded images to avoid reloading */
   private imageCache: Map<string, Awaited<ReturnType<typeof loadImage>>> = new Map();
 
-  constructor(width = DEFAULT_WIDTH, height = DEFAULT_HEIGHT) {
+  constructor(width: number, height: number, options: CanvasOptions) {
+    if (options?.mode !== "mono" && options?.mode !== "gray4") {
+      throw new Error(`Canvas: mode must be "mono" or "gray4", got ${options?.mode}`);
+    }
     this.width = width;
     this.height = height;
+    this.mode = options.mode;
     this.canvas = createCanvas(width, height);
     this.ctx = this.canvas.getContext("2d");
 
@@ -46,8 +60,8 @@ export class Canvas {
     this.clear();
   }
 
-  static create(width = DEFAULT_WIDTH, height = DEFAULT_HEIGHT): Canvas {
-    return new Canvas(width, height);
+  static create(width: number, height: number, options: CanvasOptions): Canvas {
+    return new Canvas(width, height, options);
   }
 
   /**
@@ -106,7 +120,8 @@ export class Canvas {
   }
 
   /**
-   * Draw an image from a file path.
+   * Draw an image from a file path. On a `gray4` canvas the image's box is
+   * then dithered to the four levels (with whatever shows through it).
    * Images are cached after first load for performance.
    * @throws Error if the image file cannot be loaded
    */
@@ -139,7 +154,20 @@ export class Canvas {
 
     if (image) {
       this.ctx.drawImage(image, x, y, width, height);
+      if (this.mode === "gray4") this.#ditherBox(x, y, width, height);
     }
+  }
+
+  /** Dither the pixels an image box covers (clipped to the canvas). */
+  #ditherBox(x: number, y: number, width: number, height: number): void {
+    const x0 = Math.max(0, Math.floor(x));
+    const y0 = Math.max(0, Math.floor(y));
+    const x1 = Math.min(this.width, Math.ceil(x + width));
+    const y1 = Math.min(this.height, Math.ceil(y + height));
+    if (x1 <= x0 || y1 <= y0) return;
+    const box = this.ctx.getImageData(x0, y0, x1 - x0, y1 - y0);
+    ditherGray4(box.data, box.width, box.height);
+    this.ctx.putImageData(box, x0, y0);
   }
 
   /**

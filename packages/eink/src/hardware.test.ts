@@ -5,11 +5,11 @@
  */
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { PNG } from "pngjs";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { GPIO_V2_LINE_FLAG_INPUT, GPIO_V2_LINE_FLAG_OUTPUT } from "./driver/abi.ts";
 import { kernel, type Op } from "./driver/syscalls.fake.ts";
 import {
+  Canvas,
   initHardware,
   onButtonPress,
   REFRESH_LOOP_EXIT_CODE,
@@ -17,6 +17,7 @@ import {
   setLed,
   type HardwareHandle,
   type HardwareOptions,
+  type RenderMode,
 } from "./mod.ts";
 
 vi.mock("./driver/syscalls.ts", () => import("./driver/syscalls.fake.ts"));
@@ -28,21 +29,28 @@ const DC = 25;
 const LED = 13;
 const BUTTON = 21;
 
-const fixture = (name: string) =>
-  readFileSync(new URL(`driver/__fixtures__/${name}`, import.meta.url));
+/** A canvas showing a fixture PNG (800x480). */
+async function fixture(name: string, mode: RenderMode = "mono"): Promise<Canvas> {
+  const canvas = Canvas.create(800, 480, { mode });
+  await canvas.drawImage(
+    new URL(`driver/__fixtures__/${name}`, import.meta.url).pathname,
+    0,
+    0,
+    800,
+    480,
+  );
+  return canvas;
+}
 const golden = (name: string) =>
   readFileSync(new URL(`driver/__golden__/${name}.txt`, import.meta.url), "utf8");
 
-function solidPng(gray: number): Buffer {
-  const png = new PNG({ width: 800, height: 480 });
-  png.data.fill(gray);
-  for (let i = 3; i < png.data.length; i += 4) png.data[i] = 255;
-  return PNG.sync.write(png);
+function solid(gray: number, mode: RenderMode = "mono"): Canvas {
+  const canvas = Canvas.create(800, 480, { mode });
+  canvas.setFillColor(`rgb(${gray}, ${gray}, ${gray})`);
+  canvas.fillRect(0, 0, 800, 480);
+  return canvas;
 }
-const WHITE = solidPng(255);
-const LIGHT_GRAY = solidPng(170);
-const DARK_GRAY = solidPng(85);
-const BLACK = solidPng(0);
+const WHITE = solid(255);
 
 let hardware: HardwareHandle | null = null;
 let exit: ReturnType<typeof vi.spyOn>;
@@ -173,26 +181,30 @@ afterEach(async () => {
 // --- The sequences the panel sees ---
 
 test.each([
-  ["mono-clear", "mono.png", { clear: true }],
-  ["mono-normal", "mono.png", { fast: false }],
-  ["mono-fast", "mono.png", { fast: true }],
-  ["gray4", "gray4.png", { mode: "gray4" }],
+  ["mono-clear", "mono.png", "mono", { clear: true }],
+  ["mono-normal", "mono.png", "mono", { fast: false }],
+  ["mono-fast", "mono.png", "mono", { fast: true }],
+  ["gray4", "gray4.png", "gray4", {}],
   // The gray4 fixture holds only the four exact levels (0, 85, 170, 255). Other
   // grays are deliberately mapped to the nearest level, where Python's driver
   // truncates to the top two bits instead.
-] as const)("%s is byte for byte what the Python driver sends", async (name, image, options) => {
-  await init();
-  kernel.log = [];
-  await run(renderToDisplay(fixture(image), options));
-  expect(panelView(kernel.log)).toBe(golden(name));
-});
+] as const)(
+  "%s is byte for byte what the Python driver sends",
+  async (name, image, mode, options) => {
+    await init();
+    const canvas = await fixture(image, mode);
+    kernel.log = [];
+    await run(renderToDisplay(canvas, options));
+    expect(panelView(kernel.log)).toBe(golden(name));
+  },
+);
 
 test("renders cycle: the first clears, then 5 fast and 1 normal", async () => {
   await init();
   const seen: string[] = [];
   for (let i = 0; i < 7; i++) {
     kernel.log = [];
-    await run(renderToDisplay(fixture("mono.png")));
+    await run(renderToDisplay(await fixture("mono.png")));
     const view = panelView(kernel.log);
     seen.push(["mono-clear", "mono-normal", "mono-fast"].find((g) => golden(g) === view) ?? "?");
   }
@@ -201,7 +213,7 @@ test("renders cycle: the first clears, then 5 fast and 1 normal", async () => {
 
 test("SPI runs in mode 0 with 8 bits at 4 MHz, in transfers of at most 4096 bytes", async () => {
   await init();
-  await run(renderToDisplay(fixture("mono.png")));
+  await run(renderToDisplay(await fixture("mono.png")));
   expect(kernel.spi).toEqual({ mode: 0, bits: 8, speedHz: 4_000_000 });
   const transfers = kernel.log.filter((op) => op.op === "spi");
   expect(transfers.length).toBeGreaterThan(0);
@@ -213,7 +225,7 @@ test("SPI runs in mode 0 with 8 bits at 4 MHz, in transfers of at most 4096 byte
 
 test("DC is set right before every SPI transfer", async () => {
   await init();
-  await run(renderToDisplay(fixture("gray4.png"), { mode: "gray4" }));
+  await run(renderToDisplay(await fixture("gray4.png", "gray4")));
   kernel.log.forEach((op, i) => {
     if (op.op !== "spi") return;
     const before = kernel.log[i - 1];
@@ -223,9 +235,13 @@ test("DC is set right before every SPI transfer", async () => {
 
 test("the panel is in deep sleep with its power off after every render", async () => {
   await init();
-  for (const options of [{}, { fast: true }, { mode: "gray4" } as const]) {
+  for (const [canvas, options] of [
+    [WHITE, {}],
+    [WHITE, { fast: true }],
+    [solid(255, "gray4"), {}],
+  ] as const) {
     kernel.log = [];
-    await run(renderToDisplay(WHITE, options));
+    await run(renderToDisplay(canvas, options));
     expect(panelView(kernel.log)).toMatch(
       /cmd 07\ndata a5\ndelay 2000\nspi close\ngpio RST 0\ngpio PWR 0\n$/,
     );
@@ -233,6 +249,39 @@ test("the panel is in deep sleep with its power off after every render", async (
       0, 0, 0,
     ]);
   }
+});
+
+test("a gray4 canvas is always a full 4-gray refresh: fast and clear are ignored", async () => {
+  await init();
+  kernel.log = [];
+  await run(renderToDisplay(solid(255, "gray4")));
+  const plain = commands(kernel.log);
+  kernel.log = [];
+  await run(renderToDisplay(solid(255, "gray4"), { fast: true, clear: true }));
+  expect(commands(kernel.log)).toEqual(plain);
+  expect(plain.filter((c) => c === 0x12)).toHaveLength(1); // one refresh, no clear
+});
+
+test("on a gray4 canvas every pixel goes to the nearest of the four levels", async () => {
+  await init();
+  for (const gray of [30, 100, 140, 230]) await run(renderToDisplay(solid(gray, "gray4")));
+  expect(refreshedPlanes(kernel.log)).toEqual([
+    [0xff, 0xff], // black
+    [0x00, 0xff], // dark gray
+    [0xff, 0x00], // light gray
+    [0x00, 0x00], // white
+  ]);
+});
+
+test("the canvas is drawn as it was when renderToDisplay was called", async () => {
+  await init();
+  await run(renderToDisplay(WHITE, { fast: true }));
+  const canvas = solid(255, "gray4");
+  const render = renderToDisplay(canvas); // waits for the refresh guard
+  canvas.setFillColor("black");
+  canvas.fillRect(0, 0, 800, 480);
+  await run(render);
+  expect(refreshedPlanes(kernel.log).at(-1)).toEqual([0x00, 0x00]); // white
 });
 
 // --- BUSY ---
@@ -375,6 +424,14 @@ test("lines held by another app: a clear error, and nothing is left requested", 
   expect(kernel.requested.size).toBe(0);
 });
 
+test("a canvas that is not 800x480 is rejected at once, without waking the panel", async () => {
+  await init();
+  await expect(renderToDisplay(Canvas.create(480, 800, { mode: "mono" }))).rejects.toThrow(
+    /480x800, the panel is 800x480/,
+  );
+  expect(kernel.log.some((op) => op.op === "spi")).toBe(false);
+});
+
 test("the hardware must be initialized first", async () => {
   await expect(renderToDisplay(WHITE)).rejects.toThrow(/initHardware/);
 });
@@ -384,17 +441,17 @@ test("the hardware must be initialized first", async () => {
 test("a render asked for as soon as the previous one resolves is drawn too", async () => {
   await init();
   await run(
-    renderToDisplay(WHITE, { fast: true }).then(() => renderToDisplay(BLACK, { fast: true })),
+    renderToDisplay(WHITE, { fast: true }).then(() => renderToDisplay(solid(0), { fast: true })),
   );
   expect(lineTimes(PWR, 1)).toHaveLength(2);
 });
 
 test("a render that comes too soon waits, and only the latest waiting frame is drawn", async () => {
   await init();
-  const first = renderToDisplay(WHITE, { mode: "gray4" });
+  const first = renderToDisplay(solid(255, "gray4"));
   await vi.advanceTimersByTimeAsync(10);
-  const replaced = renderToDisplay(BLACK, { mode: "gray4" });
-  const latest = renderToDisplay(LIGHT_GRAY, { mode: "gray4" });
+  const replaced = renderToDisplay(solid(0, "gray4"));
+  const latest = renderToDisplay(solid(170, "gray4"));
   await run(Promise.all([first, replaced, latest]));
 
   expect(refreshedPlanes(kernel.log)).toEqual([
@@ -408,10 +465,7 @@ test("a render that comes too soon waits, and only the latest waiting frame is d
 
 test("a render every 2 s: at most 3 a minute, then after 20 in an hour the process exits with 75", async () => {
   await init();
-  const loop = setInterval(
-    () => renderToDisplay(DARK_GRAY, { mode: "gray4" }).catch(() => {}),
-    2000,
-  );
+  const loop = setInterval(() => renderToDisplay(solid(85, "gray4")).catch(() => {}), 2000);
   try {
     await runUntil(() => exit.mock.calls.length > 0);
   } finally {

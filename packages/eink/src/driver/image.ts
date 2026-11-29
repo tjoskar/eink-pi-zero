@@ -4,6 +4,7 @@
  * (checked byte for byte by the golden tests).
  */
 import { PNG } from "pngjs";
+import { luminance, nearestLevel } from "../gray4.ts";
 import { HEIGHT, PLANE_SIZE, WIDTH } from "./epd.ts";
 
 function decode(png: Uint8Array): Uint8Array {
@@ -50,16 +51,14 @@ export function toMonoFrame(png: Uint8Array): Uint8Array {
   return out;
 }
 
-/** Pillow's RGB to L (Convert.c L24, rounded). */
-const toL = (r: number, g: number, b: number) => (r * 19595 + g * 38470 + b * 7471 + 0x8000) >>> 16;
-
-/** Nearest of the four levels: 0 black, 1 dark gray, 2 light gray, 3 white. */
-const LEVEL = new Uint8Array(256).map((_, l) => (l < 43 ? 0 : l < 128 ? 1 : l < 213 ? 2 : 3));
 /** Each level's bit in the two planes, as display_4Gray sends them. */
 const PLANE10_BIT = [1, 0, 1, 0];
 const PLANE13_BIT = [1, 1, 0, 0];
 
-/** The two 4-gray planes. Every pixel becomes its nearest level (no dithering). */
+/**
+ * The two 4-gray planes. Every pixel becomes its nearest level; images were
+ * already dithered to the levels when drawn on a `gray4` canvas.
+ */
 export function toGray4Planes(png: Uint8Array): { plane10: Uint8Array; plane13: Uint8Array } {
   const rgba = decode(png);
   const plane10 = new Uint8Array(PLANE_SIZE);
@@ -69,7 +68,7 @@ export function toGray4Planes(png: Uint8Array): { plane10: Uint8Array; plane13: 
     let b = 0;
     for (let bit = 0; bit < 8; bit++) {
       const p = (byte * 8 + bit) * 4;
-      const level = LEVEL[toL(rgba[p], rgba[p + 1], rgba[p + 2])];
+      const level = nearestLevel(luminance(rgba[p], rgba[p + 1], rgba[p + 2]));
       a = (a << 1) | PLANE10_BIT[level];
       b = (b << 1) | PLANE13_BIT[level];
     }

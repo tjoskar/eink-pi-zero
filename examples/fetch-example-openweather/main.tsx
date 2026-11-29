@@ -33,10 +33,10 @@ registerIconFont();
 
 async function main(): Promise<void> {
   console.log("Fetching weather data and rendering...");
-  const imageBuffer = await renderApp();
+  const canvas = await renderApp();
 
   console.log("Sending to display...");
-  await renderToDisplay(imageBuffer);
+  await renderToDisplay(canvas);
   console.log("Done.");
 }
 

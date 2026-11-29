@@ -10,13 +10,15 @@
  * Commands:
  *   led <pin> on|off|blink - Set LED state (e.g., "led 13 on")
  *   subscribe <pin>      - Subscribe to button events (e.g., "subscribe 21")
- *   render <path> [fast|gray4] - Render a PNG to the panel (e.g., "render /tmp/img.png gray4")
+ *   render <path> [fast|gray4] - Render an 800x480 image to the panel (e.g., "render /tmp/img.png gray4");
+ *                                gray4 dithers the whole image to the four levels
  *   exit                 - Exit the CLI
  */
 
 import * as readline from "node:readline";
 import { initHardware, onButtonPress, setLed, renderToDisplay } from "../src/hardware.ts";
-import { readFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { Canvas } from "../src/canvas/napi-canvas.ts";
 
 const rl = readline.createInterface({
   input: process.stdin,
@@ -75,12 +77,14 @@ async function handleCommand(line: string): Promise<boolean> {
           console.log("Usage: render <path> [fast|gray4]");
           break;
         }
+        if (!existsSync(path)) {
+          console.log(`No such file: ${path}`); // never a blank refresh for a typo
+          break;
+        }
         console.log(`Rendering ${path}${variant ? ` (${variant})` : ""}...`);
-        const imageBuffer = await readFile(path);
-        await renderToDisplay(
-          imageBuffer,
-          variant === "gray4" ? { mode: "gray4" } : { fast: variant === "fast" },
-        );
+        const canvas = Canvas.create(800, 480, { mode: variant === "gray4" ? "gray4" : "mono" });
+        await canvas.drawImage(path, 0, 0, 800, 480);
+        await renderToDisplay(canvas, { fast: variant === "fast" });
         console.log(`✓ Rendered ${path}`);
         break;
       }

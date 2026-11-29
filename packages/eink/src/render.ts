@@ -415,7 +415,7 @@ async function drawChildren(
  *   );
  * }
  *
- * const canvas = new Canvas(800, 480);
+ * const canvas = new Canvas(800, 480, { mode: "mono" });
  * await render(<App />, canvas);
  *
  * // Save to file or send to display

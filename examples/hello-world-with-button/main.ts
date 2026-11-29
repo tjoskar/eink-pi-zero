@@ -39,12 +39,12 @@ async function updateDisplay(): Promise<void> {
       console.log("Turning LED OFF");
       await setLed(LED_PIN, false);
     }
-    const imageBuffer = await renderApp({
+    const canvas = await renderApp({
       buttonPresses,
       lastUpdate: new Date(),
     });
 
-    await renderToDisplay(imageBuffer);
+    await renderToDisplay(canvas);
     console.log("Display updated successfully");
   } catch (error) {
     console.log("Failed to update display", error instanceof Error ? error : undefined);

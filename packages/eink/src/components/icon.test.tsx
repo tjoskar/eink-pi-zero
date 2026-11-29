@@ -11,7 +11,7 @@ beforeAll(() => {
 const SIZE = 48;
 
 async function pixels(node: JSXElement): Promise<Uint8ClampedArray> {
-  const canvas = new Canvas(SIZE, SIZE);
+  const canvas = new Canvas(SIZE, SIZE, { mode: "mono" });
   await render(node, canvas);
   return canvas.getImageData().data;
 }
