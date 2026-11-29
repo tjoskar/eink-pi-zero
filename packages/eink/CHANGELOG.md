@@ -13,6 +13,7 @@ All notable changes to `@tjoskar/eink` are documented here. The format is based 
 - A refresh guard: at least 2 s from the end of one render to the start of the next, at most 3 renders a minute and 20 an hour. A render that comes too soon waits, and only the latest waiting frame is drawn. Reaching the hourly limit is treated as a render loop: the process cleans up and exits with `REFRESH_LOOP_EXIT_CODE` (75). The limits can be changed with `initHardware({ refreshLimits })`.
 - Icon names `sunny`, `weather_snowy`, `laundry`, `flatware`, `print`, `view_in_ar`, `directions_car` and `cloud_off`.
 - A component may return `null` (sync or async) to render nothing. It leaves no layout node: no size and no `gap` in its parent, exactly like a `null` child. A root passed to `render()` that resolves to `null` is an error naming the component, since a blank canvas would reach the panel as an empty frame.
+- `clearDisplay()`: a white mono full refresh, logged as `Render #n complete (clear)` so a Clear is easy to spot in the journal.
 - `dist/cleanup.js [led-pin...]`, for a systemd unit's `ExecStopPost=`: drives the panel's power, RST, DC and the given LEDs low after a crash or SIGKILL.
 
 ### Changed

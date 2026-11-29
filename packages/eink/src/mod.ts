@@ -5,6 +5,7 @@ export { registerFont, registerIconFont, fontPath } from "./canvas/register-font
 export { setTheme, EINK_BW_THEME } from "./theme.ts";
 export {
   renderToDisplay,
+  clearDisplay,
   initHardware,
   onButtonPress,
   setLed,

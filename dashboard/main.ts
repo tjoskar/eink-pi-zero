@@ -23,7 +23,7 @@ import { READING_TOPICS, isReadingTopic, setReading } from "./readings.ts";
 import { HA_STATUS_TOPIC, brokerConnected, brokerLost, setHaStatus } from "./offline.tsx";
 import { CLEAR_FROM_HOUR, clearDue } from "./nightly-clear.ts";
 import {
-  Canvas,
+  clearDisplay,
   setTheme,
   EINK_BW_THEME,
   registerFont,
@@ -65,7 +65,7 @@ let lastClear: Date | null = null;
 async function clearPanel(): Promise<void> {
   lastClear = new Date();
   try {
-    await renderToDisplay(Canvas.create(800, 480, { mode: "mono" }), { fast: false, clear: false });
+    await clearDisplay();
     console.log("Panel cleared (mono)");
   } catch (error) {
     console.error("Clear failed", error instanceof Error ? error : undefined);
