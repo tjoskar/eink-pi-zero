@@ -22,6 +22,7 @@ import {
   renderToDisplay,
   registerFont,
   registerIconFont,
+  initHardware,
   setTheme,
   EINK_BW_THEME,
   fontPath,
@@ -36,6 +37,7 @@ async function main(): Promise<void> {
   const canvas = await renderApp();
 
   console.log("Sending to display...");
+  await using _hardware = await initHardware();
   await renderToDisplay(canvas);
   console.log("Done.");
 }

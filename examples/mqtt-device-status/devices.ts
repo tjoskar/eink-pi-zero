@@ -15,8 +15,8 @@ export interface DeviceConfig {
  * Devices to monitor. Topics are relative to MQTT_TOPIC_PREFIX.
  */
 export const DEVICES_CONFIG: DeviceConfig[] = [
-  { label: "Washing Machine", topic: "statechange/washing_machine", icon: "local_laundry_service" },
-  { label: "Dryer", topic: "statechange/dryer", icon: "laundry" },
-  { label: "Engine Heater", topic: "statechange/engine_heater", icon: "directions_car" },
-  { label: "Bike Charger", topic: "statechange/bike_charger", icon: "electric_bike" },
+  { label: "Washing Machine", topic: "washing_machine", icon: "local_laundry_service" },
+  { label: "Dryer", topic: "dryer", icon: "laundry" },
+  { label: "Engine Heater", topic: "engine_heater", icon: "directions_car" },
+  { label: "Bike Charger", topic: "bike_charger", icon: "electric_bike" },
 ];

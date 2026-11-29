@@ -8,8 +8,8 @@
  * Required env vars:
  *   MQTT_HOST — broker hostname
  *   MQTT_PORT — broker port (default: 1883)
- *   MQTT_USER — broker username
- *   MQTT_PASS — broker password
+ *   MQTT_USERNAME — broker username
+ *   MQTT_PASSWORD — broker password
  *   MQTT_TOPIC_PREFIX — topic prefix to subscribe to (default: statechange)
  *
  * Run in mock mode:
@@ -24,8 +24,8 @@ import { once } from "node:events";
 
 const MQTT_HOST = process.env.MQTT_HOST ?? "localhost";
 const MQTT_PORT = parseInt(process.env.MQTT_PORT ?? "1883", 10);
-const MQTT_USER = process.env.MQTT_USER;
-const MQTT_PASS = process.env.MQTT_PASS;
+const MQTT_USER = process.env.MQTT_USERNAME;
+const MQTT_PASS = process.env.MQTT_PASSWORD;
 const MQTT_TOPIC_PREFIX = process.env.MQTT_TOPIC_PREFIX ?? "statechange";
 
 /** Debounce delay in ms to batch rapid MQTT messages before rendering */
@@ -135,9 +135,13 @@ async function main(): Promise<void> {
   await updateDisplay();
 
   // Connect MQTT
-  connectMqtt();
+  const client = connectMqtt();
 
   await Promise.race([once(process, "SIGINT"), once(process, "SIGTERM"), once(process, "SIGHUP")]);
+
+  // Stop what keeps the process alive, so it exits once the hardware is released
+  if (debounceTimer) clearTimeout(debounceTimer);
+  await client.endAsync();
 }
 
 main().catch((error) => {
