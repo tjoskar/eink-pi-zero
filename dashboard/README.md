@@ -4,7 +4,7 @@ The author's own home display: weather, device status and household readings on 
 
 ## Rendering
 
-Every frame is a 4-gray full refresh (`gray4` render mode), about 4 s, also the Pending render after a button press. Before the first render after start, and the first render each day from 05:00, the panel gets a 1-bit Clear (a white full refresh) to wipe the ghosting 4-gray refreshes leave. Scheduled renders pause 00:00–05:00.
+Every frame is a 4-gray full refresh (`gray4` render mode), about 4 s, also the Pending render after a button press. Before the first render after start, and the first render each day from 05:00, the panel gets a Clear (a white mono full refresh) to wipe the ghosting 4-gray refreshes leave. Scheduled renders pause 00:00–05:00. `RENDER_ONCE=1` therefore costs two refreshes: the Clear and the frame.
 
 ## Data sources
 

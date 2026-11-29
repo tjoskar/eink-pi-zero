@@ -21,7 +21,7 @@ import {
 import { createEngineHeater } from "./components/devices/engine-heater.ts";
 import { READING_TOPICS, isReadingTopic, setReading } from "./readings.ts";
 import { HA_STATUS_TOPIC, brokerConnected, brokerLost, setHaStatus } from "./offline.tsx";
-import { clearDue } from "./nightly-clear.ts";
+import { CLEAR_FROM_HOUR, clearDue } from "./nightly-clear.ts";
 import {
   Canvas,
   setTheme,
@@ -50,11 +50,19 @@ let isUpdating = false;
 let renderQueued = false;
 let lastClear: Date | null = null;
 
-/** A white 1-bit full refresh, the same bytes as the panel's own Clear. */
+/**
+ * The Clear: a white mono full refresh, the same bytes as the driver's
+ * `Epd.clear()`. Marked done before it runs, so a failing panel gets at most
+ * one try a day, and the frame after it is drawn either way.
+ */
 async function clearPanel(): Promise<void> {
-  await renderToDisplay(Canvas.create(800, 480, { mode: "mono" }), { fast: false });
   lastClear = new Date();
-  console.log("Panel cleared (1-bit)");
+  try {
+    await renderToDisplay(Canvas.create(800, 480, { mode: "mono" }), { fast: false, clear: false });
+    console.log("Panel cleared (mono)");
+  } catch (error) {
+    console.error("Clear failed", error instanceof Error ? error : undefined);
+  }
 }
 
 /**
@@ -161,7 +169,7 @@ async function main(): Promise<void> {
 
   using _refresh = setInterval(() => {
     const hour = new Date().getHours();
-    if (hour < 5) {
+    if (hour < CLEAR_FROM_HOUR) {
       console.log("Skipping refresh — nighttime (00:00-05:00)");
       return;
     }

@@ -1,5 +1,5 @@
 /**
- * The nightly 1-bit Clear. Every Dashboard frame is a 4-gray refresh, which
+ * The nightly Clear. Every Dashboard frame is a 4-gray refresh, which
  * leaves faint ghosting over time; a 1-bit Clear once a day wipes it.
  */
 
