@@ -21,7 +21,9 @@ import {
 import { createEngineHeater } from "./components/devices/engine-heater.ts";
 import { READING_TOPICS, isReadingTopic, setReading } from "./readings.ts";
 import { HA_STATUS_TOPIC, brokerConnected, brokerLost, setHaStatus } from "./offline.tsx";
+import { clearDue } from "./nightly-clear.ts";
 import {
+  Canvas,
   setTheme,
   EINK_BW_THEME,
   registerFont,
@@ -46,10 +48,20 @@ const REFRESH_INTERVAL_MS = 3_600_000;
 
 let isUpdating = false;
 let renderQueued = false;
+let lastClear: Date | null = null;
+
+/** A white 1-bit full refresh, the same bytes as the panel's own Clear. */
+async function clearPanel(): Promise<void> {
+  await renderToDisplay(Canvas.create(800, 480, { mode: "mono" }), { fast: false });
+  lastClear = new Date();
+  console.log("Panel cleared (1-bit)");
+}
 
 /**
- * Render the dashboard to the panel. A call during a render queues one more
- * render afterwards (calls coalesce), so state changed mid-render still shows.
+ * Render the dashboard to the panel, every frame a 4-gray full refresh. A
+ * call during a render queues one more render afterwards (calls coalesce), so
+ * state changed mid-render still shows. Renders run one at a time from here,
+ * so a frame never replaces a Clear waiting for the refresh guard.
  */
 async function updateDisplay(): Promise<void> {
   if (isUpdating) {
@@ -63,6 +75,7 @@ async function updateDisplay(): Promise<void> {
     do {
       renderQueued = false;
       try {
+        if (clearDue(new Date(), lastClear)) await clearPanel();
         const canvas = await renderApp();
         await renderToDisplay(canvas);
         console.log("Display updated");

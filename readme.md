@@ -40,7 +40,7 @@ Examples and the Dashboard depend on `"@tjoskar/eink": "workspace:*"` and import
 The repo includes several examples to get you started:
 
 - `examples/hello-world/` — Minimal example, renders text to the display
-- `examples/fancy-hello-world/` — A more fancy hello world with an image
+- `examples/fancy-hello-world/` — A more fancy hello world with an image, in the 4-gray render mode
 - `examples/hello-world-with-button/` — Adds a physical button interaction
 - `examples/fetch-example-openweather/` — Fetches weather data and renders it
 - `examples/mqtt-device-status/` — Listens for MQTT events and updates the display

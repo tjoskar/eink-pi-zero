@@ -51,7 +51,7 @@ function App() {
  * Render the full dashboard to a canvas.
  */
 export async function renderApp(): Promise<Canvas> {
-  const canvas = new Canvas(800, 480, { mode: "mono" });
+  const canvas = new Canvas(800, 480, { mode: "gray4" });
   await render(<App />, canvas);
   return canvas;
 }

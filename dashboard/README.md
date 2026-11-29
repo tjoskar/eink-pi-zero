@@ -2,6 +2,10 @@
 
 The author's own home display: weather, device status and household readings on a Waveshare 7.5" V2 panel driven by a Raspberry Pi Zero 2 W. It is a real consumer of the Framework, not teaching material; build your own rather than copying it as-is.
 
+## Rendering
+
+Every frame is a 4-gray full refresh (`gray4` render mode), about 4 s, also the Pending render after a button press. Before the first render after start, and the first render each day from 05:00, the panel gets a 1-bit Clear (a white full refresh) to wipe the ghosting 4-gray refreshes leave. Scheduled renders pause 00:00–05:00.
+
 ## Data sources
 
 - Forecast: [SMHI open data](https://www.smhi.se/data/oppna-data), point forecast snow1g v1, CC BY 4.0. No API key.

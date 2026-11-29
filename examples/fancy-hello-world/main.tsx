@@ -2,7 +2,8 @@
  * Fancy Hello World example.
  *
  * A more fancy version of Hello World that renders an image
- * and text on the e-ink display.
+ * and text on the e-ink display, in the `gray4` render mode: four gray
+ * levels, with the image dithered to them as it is drawn.
  */
 import { App } from "./app.tsx";
 import {
@@ -33,7 +34,7 @@ async function main(): Promise<void> {
 }
 
 export async function renderApp(): Promise<Canvas> {
-  const canvas = Canvas.create(800, 480, { mode: "mono" });
+  const canvas = Canvas.create(800, 480, { mode: "gray4" });
   const element = <App />;
   await render(element, canvas);
   return canvas;
