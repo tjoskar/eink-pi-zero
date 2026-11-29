@@ -68,5 +68,5 @@ if [[ -f $app_dir/$unit ]]; then
   echo "Logs: ssh $host journalctl --user-unit $unit -f"
 else
   echo "No $app/$unit; start it on the Pi with:"
-  echo "  cd ~/$remote_dir && node --env-file=.env --enable-source-maps dist/main.js"
+  echo "  cd ~/$remote_dir && node --env-file-if-exists=.env --enable-source-maps dist/main.js"
 fi
