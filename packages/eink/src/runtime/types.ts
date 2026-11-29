@@ -20,10 +20,15 @@ export interface JSXElement {
   props: ElementProps;
 }
 
-/** A function component */
+/**
+ * A function component. It may return `null` (sync or async) to render
+ * nothing: it then leaves no layout node, exactly like a `null` child.
+ * Return `null`, not an empty `<view />` or fragment: those are layout nodes
+ * and still take a `gap` in their parent.
+ */
 export type ComponentFunction = (
   props: Record<string, unknown>,
-) => JSXElement | Promise<JSXElement>;
+) => JSXElement | null | Promise<JSXElement | null>;
 
 /** Base props shared by all elements */
 export interface BaseProps extends LayoutStyle {
@@ -126,7 +131,7 @@ export namespace JSX {
   // oxlint-disable-next-line typescript/no-explicit-any -- each component has its own props
   export type ElementType =
     | keyof IntrinsicElements
-    | ((props: any) => JSXElement | Promise<JSXElement>);
+    | ((props: any) => JSXElement | null | Promise<JSXElement | null>);
 
   // Props for intrinsic elements (lowercase tags)
   export interface IntrinsicElements {

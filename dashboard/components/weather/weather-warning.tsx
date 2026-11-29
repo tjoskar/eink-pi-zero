@@ -11,22 +11,17 @@ import { getWeatherWarning, type WeatherWarning as Warning } from "./warnings.ts
 const TEXT_WIDTH = 390;
 
 /**
- * The warning row, 12 px below the Forecast. Without a warning (or when the
- * lookup fails) an empty view takes no space, so the layout is unchanged.
+ * The warning row, below the Forecast. Without a warning (or when the lookup
+ * fails) it renders nothing, not even its parent's gap, so the layout is unchanged.
  */
 export async function WeatherWarningSection() {
   const warning = await getWeatherWarning().catch((err: unknown) => {
     console.error("Weather warning failed:", err);
     return null;
   });
-  if (!warning) return <view />;
+  if (!warning) return null;
 
-  return (
-    <view direction="column" gap={0}>
-      <view height={12} />
-      <WeatherWarning warning={warning} />
-    </view>
-  );
+  return <WeatherWarning warning={warning} />;
 }
 
 function WeatherWarning({ warning }: { warning: Warning }) {
