@@ -89,9 +89,9 @@ export function App({ buttonPresses, lastUpdate }: AppProps) {
 /**
  * Render the app to a PNG buffer.
  */
-export async function renderApp(props: AppProps): Promise<Buffer> {
-  const canvas = new Canvas(800, 480);
+export async function renderApp(props: AppProps): Promise<Canvas> {
+  const canvas = new Canvas(800, 480, { mode: "mono" });
   const element = <App {...props} />;
   await render(element, canvas);
-  return canvas.toPng();
+  return canvas;
 }

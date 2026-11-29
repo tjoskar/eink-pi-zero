@@ -28,7 +28,7 @@ function hasInk(canvas: Canvas, x0: number, y0: number, x1: number, y1: number):
 }
 
 test("a text that is not the last child in a row gets the width of its text", async () => {
-  const canvas = new Canvas(400, 40);
+  const canvas = new Canvas(400, 40, { mode: "mono" });
   await render(
     <view direction="row" align="start">
       <text size={20} background="black">
@@ -48,7 +48,7 @@ test("a text that is not the last child in a row gets the width of its text", as
 
 test("text wider than its box is cut with an ellipsis instead of overflowing", async () => {
   const long = "Wednesday Wednesday Wednesday";
-  const cut = new Canvas(400, 40);
+  const cut = new Canvas(400, 40, { mode: "mono" });
   await render(
     <view direction="row" align="start">
       <text size={20} width={100}>
@@ -70,7 +70,7 @@ test("text wider than its box is cut with an ellipsis instead of overflowing", a
 });
 
 test("an explicit width wins over the text's own width", async () => {
-  const canvas = new Canvas(400, 40);
+  const canvas = new Canvas(400, 40, { mode: "mono" });
   await render(
     <view direction="row" align="start">
       <text size={20} width={200} background="black">
@@ -86,7 +86,7 @@ test("an explicit width wins over the text's own width", async () => {
 
 test("an unknown font family is warned about once", async () => {
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-  const canvas = new Canvas(400, 40);
+  const canvas = new Canvas(400, 40, { mode: "mono" });
   const app = (
     <view direction="row">
       <text size={20} font="No Such Font">
@@ -107,7 +107,7 @@ test("an unknown font family is warned about once", async () => {
 
 test("text exactly as wide as its box is drawn whole, not cut over a sub-pixel", async () => {
   // Material Icons glyphs measure a hair wider than the 24 px box the Icon gets.
-  const canvas = new Canvas(40, 40);
+  const canvas = new Canvas(40, 40, { mode: "mono" });
   await render(
     <view direction="row" align="start">
       <Icon name="home" />
@@ -143,7 +143,7 @@ function bar(label: string) {
 
 /** A component that renders nothing renders exactly like a tree without it. */
 test("a component returning null (sync or async) takes no space and no gap", async () => {
-  const without = new Canvas(300, 200);
+  const without = new Canvas(300, 200, { mode: "mono" });
   await render(
     <view direction="column" gap={12} padding={8} background="white">
       {bar("A")}
@@ -153,7 +153,7 @@ test("a component returning null (sync or async) takes no space and no gap", asy
     without,
   );
 
-  const withNull = new Canvas(300, 200);
+  const withNull = new Canvas(300, 200, { mode: "mono" });
   await render(
     <view direction="column" gap={12} padding={8} background="white">
       <Nothing />
@@ -173,7 +173,7 @@ test("a component returning null (sync or async) takes no space and no gap", asy
 });
 
 test("a component that returns another component that returns null renders nothing", async () => {
-  const expected = new Canvas(200, 100);
+  const expected = new Canvas(200, 100, { mode: "mono" });
   await render(
     <view direction="row" gap={20} background="white">
       <text size={20}>A</text>
@@ -182,7 +182,7 @@ test("a component that returns another component that returns null renders nothi
     expected,
   );
 
-  const actual = new Canvas(200, 100);
+  const actual = new Canvas(200, 100, { mode: "mono" });
   await render(
     <view direction="row" gap={20} background="white">
       <text size={20}>A</text>
@@ -203,22 +203,22 @@ test("each component is called once per render", async () => {
     <view>
       <Counted />
     </view>,
-    new Canvas(100, 40),
+    new Canvas(100, 40, { mode: "mono" }),
   );
   expect(Counted).toHaveBeenCalledTimes(1);
 });
 
 test("a root component returning null is an error naming the component", async () => {
-  await expect(render(<Nothing />, new Canvas(100, 40))).rejects.toThrow(
+  await expect(render(<Nothing />, new Canvas(100, 40, { mode: "mono" }))).rejects.toThrow(
     "the root component <Nothing> returned null",
   );
-  await expect(render(<NothingLater />, new Canvas(100, 40))).rejects.toThrow(
+  await expect(render(<NothingLater />, new Canvas(100, 40, { mode: "mono" }))).rejects.toThrow(
     "the root component <NothingLater> returned null",
   );
 });
 
 test("a null component inside a text does not change its width", async () => {
-  const expected = new Canvas(200, 40);
+  const expected = new Canvas(200, 40, { mode: "mono" });
   await render(
     <view direction="row" align="start" background="white">
       <text size={20} background="black" color="white">
@@ -228,7 +228,7 @@ test("a null component inside a text does not change its width", async () => {
     expected,
   );
 
-  const actual = new Canvas(200, 40);
+  const actual = new Canvas(200, 40, { mode: "mono" });
   await render(
     <view direction="row" align="start" background="white">
       <text size={20} background="black" color="white">

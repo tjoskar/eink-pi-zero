@@ -48,10 +48,10 @@ function App() {
 }
 
 /**
- * Render the full dashboard to a PNG buffer.
+ * Render the full dashboard to a canvas.
  */
-export async function renderApp(): Promise<Buffer> {
-  const canvas = new Canvas(800, 480);
+export async function renderApp(): Promise<Canvas> {
+  const canvas = new Canvas(800, 480, { mode: "mono" });
   await render(<App />, canvas);
-  return canvas.toPng();
+  return canvas;
 }

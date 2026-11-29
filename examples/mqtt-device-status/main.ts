@@ -48,8 +48,8 @@ async function updateDisplay(): Promise<void> {
 
   isUpdating = true;
   try {
-    const imageBuffer = await renderApp(devices);
-    await renderToDisplay(imageBuffer);
+    const canvas = await renderApp(devices);
+    await renderToDisplay(canvas);
     console.log("Display updated");
   } catch (error) {
     console.error("Failed to update display", error instanceof Error ? error : undefined);

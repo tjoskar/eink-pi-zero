@@ -74,10 +74,10 @@ function App({ data }: { data: WeatherDisplayData }) {
   );
 }
 
-export async function renderApp(): Promise<Buffer> {
+export async function renderApp(): Promise<Canvas> {
   const data = await getWeatherDisplayData();
   if (!data) throw new Error("No weather data available");
-  const canvas = Canvas.create(800, 480);
+  const canvas = Canvas.create(800, 480, { mode: "mono" });
   await render(<App data={data} />, canvas);
-  return canvas.toPng();
+  return canvas;
 }

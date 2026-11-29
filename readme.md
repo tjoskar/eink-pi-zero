@@ -97,11 +97,11 @@ function App() {
 setTheme({ ...EINK_BW_THEME, defaultFont: "Noto Sans" });
 registerFont(fontPath("noto-sans-regular.ttf"), "Noto Sans");
 
-const canvas = Canvas.create(800, 480);
+const canvas = Canvas.create(800, 480, { mode: "mono" });
 await render(<App />, canvas);
 
 await using _hardware = await initHardware();
-await renderToDisplay(canvas.toPng());
+await renderToDisplay(canvas);
 ```
 
 Run it:

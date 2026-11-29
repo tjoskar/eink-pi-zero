@@ -22,7 +22,7 @@ beforeAll(() => {
 });
 
 test("device status renders with mixed on/off states", async () => {
-  const actualPng = await renderApp(DEVICES);
+  const actualPng = (await renderApp(DEVICES)).toPng();
 
   assertSnapshot(actualPng, {
     snapshotsDir: SNAPSHOTS_DIR,
@@ -32,7 +32,7 @@ test("device status renders with mixed on/off states", async () => {
 
 test("device status renders all devices off", async () => {
   const allOff = DEVICES.map((d) => ({ ...d, on: false }));
-  const actualPng = await renderApp(allOff);
+  const actualPng = (await renderApp(allOff)).toPng();
 
   assertSnapshot(actualPng, {
     snapshotsDir: SNAPSHOTS_DIR,

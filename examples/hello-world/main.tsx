@@ -24,18 +24,18 @@ registerFont(fontPath("noto-sans-regular.ttf"), "Noto Sans");
 
 async function main(): Promise<void> {
   console.log("Render Hello World");
-  const imageBuffer = await renderApp();
+  const canvas = await renderApp();
 
   console.log("Render to display");
   await using _hardware = await initHardware();
-  await renderToDisplay(imageBuffer);
+  await renderToDisplay(canvas);
 }
 
-export async function renderApp(): Promise<Buffer> {
-  const canvas = Canvas.create(800, 480);
+export async function renderApp(): Promise<Canvas> {
+  const canvas = Canvas.create(800, 480, { mode: "mono" });
   const element = <App />;
   await render(element, canvas);
-  return canvas.toPng();
+  return canvas;
 }
 
 await main();

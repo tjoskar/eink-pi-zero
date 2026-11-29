@@ -42,10 +42,10 @@ function App({ devices }: { devices: DeviceState[] }) {
 }
 
 /**
- * Render the device status display to a PNG buffer.
+ * Render the device status display to a canvas.
  */
-export async function renderApp(devices: DeviceState[]): Promise<Buffer> {
-  const canvas = new Canvas(800, 480);
+export async function renderApp(devices: DeviceState[]): Promise<Canvas> {
+  const canvas = new Canvas(800, 480, { mode: "mono" });
   await render(<App devices={devices} />, canvas);
-  return canvas.toPng();
+  return canvas;
 }

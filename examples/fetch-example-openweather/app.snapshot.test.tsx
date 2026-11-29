@@ -20,7 +20,7 @@ beforeAll(() => {
 
 test("weather app renders consistently", async () => {
   const { renderApp } = await import("./app.tsx");
-  const actualPng = await renderApp();
+  const actualPng = (await renderApp()).toPng();
 
   assertSnapshot(actualPng, {
     snapshotsDir: SNAPSHOTS_DIR,

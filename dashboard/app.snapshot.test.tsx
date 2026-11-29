@@ -129,7 +129,7 @@ function setFullState(): void {
 beforeEach(setFullState);
 
 test("home dashboard renders consistently", async () => {
-  const actualPng = await renderApp();
+  const actualPng = (await renderApp()).toPng();
 
   assertSnapshot(actualPng, {
     snapshotsDir: SNAPSHOTS_DIR,
@@ -140,7 +140,7 @@ test("home dashboard renders consistently", async () => {
 test("home dashboard with the Offline mark", async () => {
   setHaStatus("offline");
   try {
-    assertSnapshot(await renderApp(), {
+    assertSnapshot((await renderApp()).toPng(), {
       snapshotsDir: SNAPSHOTS_DIR,
       name: "home-dashboard-offline",
     });
@@ -151,7 +151,7 @@ test("home dashboard with the Offline mark", async () => {
 
 test("home dashboard with no Readings received yet", async () => {
   readingsState.set(new Map());
-  assertSnapshot(await renderApp(), {
+  assertSnapshot((await renderApp()).toPng(), {
     snapshotsDir: SNAPSHOTS_DIR,
     name: "home-dashboard-no-readings",
   });
@@ -168,7 +168,7 @@ test("home dashboard with a Weather warning", async () => {
     { level: "YELLOW", start: new Date(2026, 2, 7, 18), description: "Snöfall" },
   );
   try {
-    assertSnapshot(await renderApp(), {
+    assertSnapshot((await renderApp()).toPng(), {
       snapshotsDir: SNAPSHOTS_DIR,
       name: "home-dashboard-weather-warning",
     });
@@ -180,7 +180,7 @@ test("home dashboard with a Weather warning", async () => {
 test("a failing warnings endpoint leaves the layout unchanged", async () => {
   smhiWarnings = undefined;
   try {
-    assertSnapshot(await renderApp(), {
+    assertSnapshot((await renderApp()).toPng(), {
       snapshotsDir: SNAPSHOTS_DIR,
       name: "home-dashboard",
     });

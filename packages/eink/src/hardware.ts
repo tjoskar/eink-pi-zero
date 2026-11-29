@@ -10,15 +10,17 @@
 import { writeFile } from "node:fs/promises";
 import { clock } from "./clock.ts";
 import { IS_MOCK } from "./env.ts";
+import type { Canvas } from "./canvas/napi-canvas.ts";
 import type { Frame, Panel } from "./driver/panel.ts";
 
 /** Button press callback type */
 export type ButtonCallback = () => void;
 
-/** Render options */
+/**
+ * Render options for a `mono` canvas. A `gray4` canvas is always a full
+ * 4-gray refresh, so both are ignored for it.
+ */
 export interface RenderOptions {
-  /** `mono` (default): 1-bit. `gray4`: four gray levels, always a full init; `fast` and `clear` are ignored. */
-  mode?: "mono" | "gray4";
   /** Use fast init mode (faster refresh, less clean) */
   fast?: boolean;
   /** Clear display before rendering */
@@ -56,6 +58,9 @@ export interface HardwareHandle extends AsyncDisposable {
 
 type PanelApi = Pick<Panel, "render" | "setLed" | "watchButton" | "release">;
 
+/** A canvas as it was when `renderToDisplay` was called. */
+type Image = Pick<Frame, "png" | "mode">;
+
 /** How often to use normal init instead of fast, counted in renders. */
 const NORMAL_INIT_INTERVAL = 6;
 const HOUR_MS = 3_600_000;
@@ -74,7 +79,7 @@ class Hardware {
   #stopped: Promise<void> | null = null;
 
   /** The latest frame not drawn yet, and everyone waiting for a frame. */
-  #pending: { png: Uint8Array; options: RenderOptions; waiters: Waiter[] } | null = null;
+  #pending: { image: Image; options: RenderOptions; waiters: Waiter[] } | null = null;
   /** True while the draw loop runs; cleared synchronously when it ends. */
   #isDrawing = false;
   #drawing: Promise<void> = Promise.resolve();
@@ -105,13 +110,13 @@ class Hardware {
     }
   }
 
-  render(png: Uint8Array, options: RenderOptions): Promise<void> {
+  render(image: Image, options: RenderOptions): Promise<void> {
     if (this.#stopping.signal.aborted) {
       return Promise.reject(new Error("[hardware] already cleaned up"));
     }
     return new Promise((resolve, reject) => {
       const waiters = [...(this.#pending?.waiters ?? []), { resolve, reject }];
-      this.#pending = { png, options, waiters };
+      this.#pending = { image, options, waiters };
       if (!this.#isDrawing) this.#drawing = this.#drawLoop();
     });
   }
@@ -129,9 +134,9 @@ class Hardware {
           continue; // a newer frame may have arrived meanwhile
         }
 
-        const { png, options, waiters } = this.#pending;
+        const { image, options, waiters } = this.#pending;
         this.#pending = null;
-        const frame = this.#frame(png, options);
+        const frame = this.#frame(image, options);
         this.#renderStarts.push(clock.now());
         try {
           await this.#panel.render(frame, () => {
@@ -177,8 +182,8 @@ class Hardware {
   }
 
   /** First render clears, then 5 fast and 1 normal, unless `options` says otherwise. */
-  #frame(png: Uint8Array, options: RenderOptions): Frame {
-    const mode = options.mode ?? "mono";
+  #frame({ png, mode }: Image, options: RenderOptions): Frame {
+    if (mode === "gray4") return { png, mode, fast: false, clear: false };
     if (options.fast !== undefined || options.clear !== undefined) {
       return { png, mode, fast: options.fast ?? false, clear: options.clear ?? false };
     }
@@ -273,15 +278,14 @@ export async function initHardware(options: HardwareOptions = {}): Promise<Hardw
 }
 
 /**
- * Render a PNG (800x480) to the panel. Resolves once this frame, or a newer
- * one that replaced it while waiting, has been drawn.
+ * Render an 800x480 canvas to the panel, in the canvas's render mode. What the
+ * canvas shows now is drawn, even if it changes while the render waits.
+ * Resolves once this frame, or a newer one that replaced it while waiting,
+ * has been drawn.
  */
-export function renderToDisplay(
-  imageBuffer: Uint8Array,
-  options: RenderOptions = {},
-): Promise<void> {
+export function renderToDisplay(canvas: Canvas, options: RenderOptions = {}): Promise<void> {
   try {
-    return current().render(imageBuffer, options);
+    return current().render({ png: canvas.toPng(), mode: canvas.mode }, options);
   } catch (err) {
     return Promise.reject(err);
   }

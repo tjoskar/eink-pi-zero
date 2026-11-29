@@ -9,7 +9,7 @@ All notable changes to `@tjoskar/eink` are documented here. The format is based 
 - `<text>` without an explicit `width` is now as wide as its text (measured with the same font as it is drawn), so several texts in a row lay out side by side instead of collapsing to 0 px. An explicit `width` still wins. Single line only; height is unchanged.
 - Text wider than its box is shortened with a trailing `…` instead of drawing outside the box. Its box only gets narrower than the text with an explicit `width`/`maxWidth`, by stretching, or with `flexShrink` (which defaults to 0), so long texts in a too-narrow row still overflow.
 - A warning is logged once per font family that is used but not registered.
-- `renderToDisplay(png, { mode: "gray4" })`: a 4-gray full refresh (every pixel to its nearest of four levels; no dithering yet).
+- Render modes: `mono` (1-bit, as before) or `gray4` (four gray levels, always a full refresh). A `gray4` canvas dithers each image (Floyd–Steinberg) to the four levels as it is drawn; everything else goes to its nearest level when sent to the panel.
 - A refresh guard: at least 2 s from the end of one render to the start of the next, at most 3 renders a minute and 20 an hour. A render that comes too soon waits, and only the latest waiting frame is drawn. Reaching the hourly limit is treated as a render loop: the process cleans up and exits with `REFRESH_LOOP_EXIT_CODE` (75). The limits can be changed with `initHardware({ refreshLimits })`.
 - Icon names `sunny`, `weather_snowy`, `laundry`, `flatware`, `print`, `view_in_ar`, `directions_car` and `cloud_off`.
 - A component may return `null` (sync or async) to render nothing. It leaves no layout node: no size and no `gap` in its parent, exactly like a `null` child. A root passed to `render()` that resolves to `null` is an error naming the component, since a blank canvas would reach the panel as an empty frame.
@@ -17,6 +17,8 @@ All notable changes to `@tjoskar/eink` are documented here. The format is based 
 
 ### Changed
 
+- **Breaking:** a canvas needs a render mode, with no default: `Canvas.create(800, 480, { mode: "mono" })` (or `new Canvas(...)` with the same arguments). Width and height are required too.
+- **Breaking:** `renderToDisplay()` takes the canvas instead of a PNG and renders it in the canvas's mode: `await renderToDisplay(canvas)`. It draws the canvas as it was when called. `fast` and `clear` only apply to a `mono` canvas.
 - Each component is called once per `render()`; before, it was called once for the layout and again for drawing.
 - **Breaking:** the panel, button and LED are driven from Node (GPIO and SPI ioctls through Koffi) instead of a Python daemon. The Pi no longer needs `python3-pil`, `python3-spidev` or `python3-gpiozero`; the user must be in the `gpio` and `spi` groups.
 - **Breaking:** the handle from `initHardware()` is async: use `await using`, and `cleanup()` returns a promise. It waits for a running render to finish its current step and put the panel into deep sleep.
