@@ -21,7 +21,9 @@ import {
 import { createEngineHeater } from "./components/devices/engine-heater.ts";
 import { READING_TOPICS, isReadingTopic, setReading } from "./readings.ts";
 import { HA_STATUS_TOPIC, brokerConnected, brokerLost, setHaStatus } from "./offline.tsx";
+import { CLEAR_FROM_HOUR, clearDue } from "./nightly-clear.ts";
 import {
+  Canvas,
   setTheme,
   EINK_BW_THEME,
   registerFont,
@@ -46,10 +48,28 @@ const REFRESH_INTERVAL_MS = 3_600_000;
 
 let isUpdating = false;
 let renderQueued = false;
+let lastClear: Date | null = null;
 
 /**
- * Render the dashboard to the panel. A call during a render queues one more
- * render afterwards (calls coalesce), so state changed mid-render still shows.
+ * The Clear: a white mono full refresh, the same bytes as the driver's
+ * `Epd.clear()`. Marked done before it runs, so a failing panel gets at most
+ * one try a day, and the frame after it is drawn either way.
+ */
+async function clearPanel(): Promise<void> {
+  lastClear = new Date();
+  try {
+    await renderToDisplay(Canvas.create(800, 480, { mode: "mono" }), { fast: false, clear: false });
+    console.log("Panel cleared (mono)");
+  } catch (error) {
+    console.error("Clear failed", error instanceof Error ? error : undefined);
+  }
+}
+
+/**
+ * Render the dashboard to the panel, every frame a 4-gray full refresh. A
+ * call during a render queues one more render afterwards (calls coalesce), so
+ * state changed mid-render still shows. Renders run one at a time from here,
+ * so a frame never replaces a Clear waiting for the refresh guard.
  */
 async function updateDisplay(): Promise<void> {
   if (isUpdating) {
@@ -63,6 +83,7 @@ async function updateDisplay(): Promise<void> {
     do {
       renderQueued = false;
       try {
+        if (clearDue(new Date(), lastClear)) await clearPanel();
         const canvas = await renderApp();
         await renderToDisplay(canvas);
         console.log("Display updated");
@@ -148,7 +169,7 @@ async function main(): Promise<void> {
 
   using _refresh = setInterval(() => {
     const hour = new Date().getHours();
-    if (hour < 5) {
+    if (hour < CLEAR_FROM_HOUR) {
       console.log("Skipping refresh — nighttime (00:00-05:00)");
       return;
     }

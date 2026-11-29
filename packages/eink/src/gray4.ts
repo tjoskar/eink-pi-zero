@@ -38,3 +38,12 @@ export function ditherGray4(rgba: Uint8ClampedArray, width: number, height: numb
     [row, next] = [next, row];
   }
 }
+
+/** Every pixel of RGBA to its nearest level, as the panel shows a `gray4` frame. */
+export function quantizeGray4(rgba: Uint8Array | Uint8ClampedArray): void {
+  for (let p = 0; p < rgba.length; p += 4) {
+    const value = GRAY4_LEVELS[nearestLevel(luminance(rgba[p], rgba[p + 1], rgba[p + 2]))];
+    rgba[p] = rgba[p + 1] = rgba[p + 2] = value;
+    rgba[p + 3] = 255;
+  }
+}

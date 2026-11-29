@@ -8,8 +8,10 @@
  * app from wearing out the panel (see `RefreshLimits`).
  */
 import { writeFile } from "node:fs/promises";
+import { PNG } from "pngjs";
 import { clock } from "./clock.ts";
 import { IS_MOCK } from "./env.ts";
+import { quantizeGray4 } from "./gray4.ts";
 import type { Canvas } from "./canvas/napi-canvas.ts";
 import { HEIGHT, WIDTH } from "./driver/epd.ts";
 import type { Frame, Panel } from "./driver/panel.ts";
@@ -308,6 +310,13 @@ export async function setLed(pin: number, state: boolean | "blink"): Promise<voi
   current().setLed(pin, state);
 }
 
+/** A gray4 frame as the panel shows it: every pixel at its nearest level. */
+function asPanelShows(png: Uint8Array): Uint8Array {
+  const image = PNG.sync.read(Buffer.from(png));
+  quantizeGray4(image.data);
+  return PNG.sync.write(image);
+}
+
 function createMockPanel(): PanelApi {
   const buttons: (() => void)[] = [];
   const onKey = (key: string) => {
@@ -332,7 +341,7 @@ function createMockPanel(): PanelApi {
 
   return {
     async render(frame) {
-      await writeFile("preview.png", frame.png);
+      await writeFile("preview.png", frame.mode === "gray4" ? asPanelShows(frame.png) : frame.png);
       console.log(`[hardware] Mock render (${frame.mode}): preview.png`);
     },
     setLed(pin, state) {

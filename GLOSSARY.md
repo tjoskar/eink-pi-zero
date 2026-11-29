@@ -12,6 +12,10 @@ _Avoid_: lib, library, engine
 How an app's image reaches the panel: black and white only (mono), or four grey levels (4-gray, sharper but only on newer panels). Every app chooses one explicitly.
 _Avoid_: color mode, depth
 
+**Clear**:
+A white full refresh in mono that wipes the ghosting refreshes leave behind; the Dashboard does one before its first render each day.
+_Avoid_: wipe, reset, blank
+
 **Example**:
 A small, self-contained app that teaches one Framework concept; referenced by the book.
 _Avoid_: demo, sample, book code
