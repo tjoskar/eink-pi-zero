@@ -10,9 +10,7 @@
   },
   "files": [
     "dist",
-    "fonts",
-    "python",
-    "!python/__pycache__"
+    "fonts"
   ],
   "type": "module",
   "exports": {

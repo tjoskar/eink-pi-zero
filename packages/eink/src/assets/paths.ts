@@ -1,5 +1,5 @@
 /**
- * Where the Framework's non-code assets (fonts/, python/) live.
+ * Where the Framework's non-code assets (fonts/) live.
  *
  * They ship next to the code, so they are resolved from this module rather
  * than from the working directory. This file is two levels below the package
@@ -11,4 +11,3 @@ import { join } from "node:path";
 const PACKAGE_ROOT = join(import.meta.dirname, "..", "..");
 
 export const FONT_DIR = join(PACKAGE_ROOT, "fonts");
-export const PYTHON_DIR = join(PACKAGE_ROOT, "python");

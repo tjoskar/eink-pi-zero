@@ -5,97 +5,50 @@
 
 ## Project Overview
 
-This project renders a JSX-based UI to a **Waveshare 7.5" V2 e-ink display** (800x480 pixels) connected to a **Raspberry Pi Zero 2** running **64-bit Raspberry Pi OS**.
+This project renders a JSX-based UI to a **Waveshare 7.5" V2 e-ink display** (800x480 pixels) connected to a **Raspberry Pi Zero 2 W** running **64-bit Raspberry Pi OS**. Everything runs in Node; the Pi needs no Python.
 
 ### Key Technologies
 
-| Component         | Technology                 | Reason                                   |
-| ----------------- | -------------------------- | ---------------------------------------- |
-| UI Logic          | TypeScript + JSX           | Type safety, declarative UI              |
-| Canvas            | @napi-rs/canvas            | Prebuilt binaries, no native compilation |
-| Display Rendering | Python (gpiozero + spidev) | Reliable GPIO/SPI on 64-bit OS           |
-| Button/LED        | gpiomon/gpioset CLI        | Works with libgpiod v2.x                 |
-| Events            | MQTT                       | External integration, error reporting    |
-| Bundler           | esbuild                    | Fast, simple, ESM output                 |
+| Component | Technology                                    | Reason                                       |
+| --------- | --------------------------------------------- | -------------------------------------------- |
+| UI Logic  | TypeScript + JSX                              | Type safety, declarative UI                  |
+| Layout    | Yoga                                          | Flexbox, as in React Native                  |
+| Canvas    | @napi-rs/canvas                               | Prebuilt binaries, no native compilation     |
+| Hardware  | GPIO v2 and spidev ioctls through Koffi (FFI) | One Node process owns the panel, LED, button |
+| Events    | MQTT (in the apps, not the Framework)         | External integration                         |
+| Bundler   | esbuild (apps), tsgo (the Framework)          | Fast, simple, ESM output                     |
 
 ---
 
-## Critical Design Decision: Hybrid TypeScript + Python
+## Hardware access from Node
 
-### The Problem
+`packages/eink/src/driver/` talks to the kernel's character devices directly:
 
-The first implementation was **pure Python with Pillow** — the standard approach from Waveshare's own examples. This worked for driving the display, but building anything beyond a trivial UI in Python/Pillow quickly becomes painful: no type safety, no component model, and no practical way to test visual output.
+| File          | What it does                                                                     |
+| ------------- | -------------------------------------------------------------------------------- |
+| `syscalls.ts` | The only file that knows about FFI (Koffi): `ioctl`, `fcntl`, native memory      |
+| `abi.ts`      | Kernel ABI constants for `<linux/gpio.h>` and `<linux/spi/spidev.h>`             |
+| `gpio.ts`     | GPIO v2 chardev (`/dev/gpiochip0`): request lines, set/get, edge events          |
+| `spi.ts`      | `/dev/spidev0.0`: mode 0, 8 bits, 4 MHz, transfers of at most 4096 bytes         |
+| `epd.ts`      | The Waveshare 7.5" V2 command sequences (init, fast, 4-gray, clear, sleep)       |
+| `panel.ts`    | Panel, LEDs and buttons together; `release()` turns everything off synchronously |
+| `image.ts`    | PNG to the bytes the panel takes (1-bit or two 4-gray planes)                    |
 
-By moving UI logic to **TypeScript with JSX/TSX**, we get:
+`hardware.ts` (above the driver) decides _when_ to render: renders never overlap, a refresh guard limits how often the panel refreshes, and cleanup (deep sleep, then power off) runs on SIGINT, SIGTERM and SIGHUP; on exit the power is dropped without deep sleep. Every render is a full refresh that ends with the panel in deep sleep and its power off.
 
-- **Full type safety** — component props, state, and layout are all statically typed
-- **Snapshot testing** — render output can be captured as PNG snapshots and compared in CI, catching visual regressions automatically
-- **Declarative components** — the same mental model as React, with reusable, composable UI pieces
+`epd.ts` sends the same command/data sequences as Waveshare's Python driver (`epd7in5_v2.py`). Tests compare every sequence with recordings of that driver (`src/driver/__golden__/`) against a fake kernel (`syscalls.fake.ts`), so the driver is tested without a Pi.
 
-However, a pure TypeScript/Node.js solution for both UI generation AND hardware control failed due to **fundamental GPIO issues on 64-bit Raspberry Pi OS**.
+The Pi user must be in the `gpio` and `spi` groups, and SPI must be enabled (`raspi-config nonint do_spi 0`). The full setup, with Node 26 and the reboot, is in `dashboard/README.md` (Pi setup).
 
-#### Failed Node.js GPIO Approaches
+---
 
-1. **`onoff` npm package**
-   - Uses deprecated `/sys/class/gpio` (sysfs) interface
-   - Doesn't work on modern 64-bit Pi OS
-   - Error: "ENOENT: no such file or directory, open '/sys/class/gpio/export'"
+## How we got here
 
-2. **Direct libgpiod via shell commands (`gpioset`/`gpioget`)**
-   - libgpiod v2.x on 64-bit OS has different syntax than v1.x
-   - v2.x requires `-c gpiochip0` flag
-   - **Critical issue**: `gpioset` in v2.x holds the GPIO line until the process exits
-   - This breaks the display driver which needs to toggle DC pin between command/data
-
-3. **Daemonized GPIO processes**
-   - Tried spawning background processes with `-z` (daemonize) flag
-   - Killing and restarting processes causes timing issues
-   - E-ink display requires precise DC + SPI synchronization
-
-#### Why Node.js GPIO Is Fundamentally Broken
-
-The Waveshare e-ink driver requires:
-
-```
-1. Set DC pin LOW (command mode)
-2. Send command byte via SPI
-3. Set DC pin HIGH (data mode)
-4. Send data bytes via SPI
-```
-
-This must happen **atomically** with microsecond timing. When GPIO is managed by a separate process that must be killed/restarted between each state change, the timing becomes unreliable.
-
-### The Solution: Hybrid Architecture
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│                     TypeScript (Node.js)                     │
-│  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────────┐ │
-│  │   JSX    │  │  MQTT    │  │  Button  │  │   Timers     │ │
-│  │  Canvas  │  │  Events  │  │ (gpiomon)│  │   Logic      │ │
-│  └────┬─────┘  └──────────┘  └──────────┘  └──────────────┘ │
-│       │                                                      │
-│       ▼ PNG buffer (stdin)                                   │
-│  ┌──────────────────────────────────────────────────────────┤
-│  │  spawn("python3", ["hardware_daemon.py"])                 │
-│  │  Communicates via JSON messages over stdin/stdout         │
-│  └──────────────────────────────────────────────────────────┤
-└─────────────────────────────────────────────────────────────┘
-                              │
-                              ▼
-┌─────────────────────────────────────────────────────────────┐
-│                        Python                                │
-│  ┌──────────────────────────────────────────────────────┐   │
-│  │  hardware_daemon.py - Long-running display daemon     │   │
-│  │  • Listens for JSON commands on stdin                 │   │
-│  │  • Initializes display via gpiozero/spidev            │   │
-│  │  • Sends images to display (fast/full refresh)        │   │
-│  │  • Reports status back via stdout JSON                │   │
-│  └──────────────────────────────────────────────────────┘   │
-└─────────────────────────────────────────────────────────────┘
-```
-
-**Key insight**: Python's `gpiozero` library handles GPIO correctly on 64-bit OS because it manages the GPIO lifecycle within a single process, maintaining atomic control over the pins.
+1. **Pure Python with Pillow** (Waveshare's examples): drove the display, but no type safety, no component model and no way to test visual output.
+2. **Node with `onoff`**: uses the deprecated sysfs interface (`/sys/class/gpio`), which does not exist on modern 64-bit Pi OS.
+3. **Node with `gpioset`/`gpioget`** (libgpiod v2 CLI): `gpioset` holds a line until its process exits, so toggling DC between command and data meant starting and killing processes, with unreliable timing.
+4. **Hybrid**: TypeScript rendered a PNG and sent it to a long-running Python daemon (gpiozero + spidev) over stdin. This worked for a long time, but every Pi needed Python packages from apt, and the panel was driven by two processes.
+5. **Node via ioctl** (now): the same chardevs gpiozero uses, called from Node through Koffi. One process, no Python. The original Python app is on the `v1-python` branch; the hybrid daemon and the script that recorded the golden files are in git history (e.g. commit `76c6315`).
 
 ---
 
@@ -105,12 +58,12 @@ This must happen **atomically** with microsecond timing. When GPIO is managed by
 eink-pi-zero/
 ├── packages/eink/              # The Framework, @tjoskar/eink
 │   ├── src/mod.ts              # Public API — re-exports everything
-│   ├── python/                 # Hardware interaction (Python)
+│   ├── src/driver/             # GPIO and SPI from Node (see above)
 │   ├── fonts/                  # Font files (Noto Sans, Material Icons, etc.)
-│   └── dist/                   # Built output (tsc: JS + .d.ts)
+│   └── dist/                   # Built output (tsgo: JS + .d.ts)
 ├── examples/<name>/            # One package per Example
 ├── dashboard/                  # The Dashboard; dist/ is its esbuild bundle
-├── scripts/                    # pi-deploy.sh, release packing
+├── scripts/                    # pi-deploy.sh, pack-eink.sh
 ├── test/                       # Snapshot test helpers
 └── pnpm-workspace.yaml
 ```
@@ -121,20 +74,22 @@ eink-pi-zero/
 
 ### Button and LED (set by each app, e.g. `dashboard/main.ts`)
 
-| Function | GPIO Pin | Notes                              |
-| -------- | -------- | ---------------------------------- |
-| Button   | 21       | Active low, use gpiomon for events |
-| LED      | 13       | Active high; can blink             |
+| Function | GPIO Pin | Notes                                                |
+| -------- | -------- | ---------------------------------------------------- |
+| Button   | 21       | To ground, internal pull-up; falling edge, debounced |
+| LED      | 13       | Active high; can blink                               |
 
-### E-Ink Display (fixed in `packages/eink/python/epdconfig.py`)
+An app may use any GPIO 0–27 except the panel's and SPI's (`assertAppPin` in `epd.ts`).
 
-| Function | GPIO Pin |
-| -------- | -------- |
-| RST      | 17       |
-| DC       | 25       |
-| CS       | 8        |
-| BUSY     | 24       |
-| PWR      | 18       |
+### E-Ink Display (fixed in `packages/eink/src/driver/epd.ts`)
+
+| Function | GPIO Pin             |
+| -------- | -------------------- |
+| RST      | 17                   |
+| DC       | 25                   |
+| BUSY     | 24                   |
+| PWR      | 18                   |
+| CS       | 8 (SPI0 CE0, kernel) |
 
 ---
 
@@ -148,46 +103,18 @@ pnpm --filter hello-world dev  # Automatically sets MOCK=1
 
 In mock mode:
 
-- Press `'b'` key to simulate button press
-- No GPIO/SPI calls made
-- MQTT connection optional (will continue without it)
-
----
-
-## Python Dependencies
-
-**Important**: Use `apt` packages, NOT pip! Using apt ensures compatibility with the system's libgpiod version.
-
-```bash
-sudo apt install python3-pil python3-spidev python3-gpiozero gpiod
-```
+- A render writes `preview.png` instead of driving the panel
+- Press `'b'` to simulate a button press
+- No GPIO/SPI calls are made
 
 ---
 
 ## Rendering Flow
 
-1. **TypeScript** generates UI using JSX syntax
+1. **TypeScript** describes the UI with JSX
 2. **Layout engine** (Yoga) computes flexbox positions
-3. **Canvas** (@napi-rs/canvas) draws elements to pixels
-4. **Canvas** exports to PNG buffer
-5. **hardware.ts** sends PNG buffer to Python daemon via stdin JSON message
-6. **Python daemon** receives image, initializes display, sends pixels, sleeps display
-7. **Python daemon** reports completion via stdout JSON
-
----
-
-## Historical Context
-
-This project evolved through several iterations:
-
-1. **Pure Python with Pillow** (original Waveshare examples) — worked for display driving but no type safety, no component model, and no way to test visual output
-2. **Pure TypeScript with node-canvas** — canvas worked, GPIO failed on 64-bit Pi OS
-3. **TypeScript with libgpiod CLI** — discovered v2.x timing issues
-4. **Hybrid TypeScript + Python** — current working solution
-
-The hybrid approach was chosen because:
-
-- TypeScript/TSX gives full type safety, declarative components, and easy snapshot testing
-- Python has reliable, well-tested GPIO libraries for the hardware layer
-- The display only needs to be updated every few seconds/minutes
-- Spawning a Python process is acceptable overhead for e-ink refresh (2-15 seconds anyway)
+3. **Canvas** (@napi-rs/canvas) draws elements to pixels, in `mono` or `gray4` render mode
+4. **`renderToDisplay(canvas)`** exports the canvas to PNG right away, then waits for the refresh guard
+5. **`hardware.ts`** picks the init: `gray4` is always a 4-gray init; for `mono` the first render clears with a normal init, then fast with a normal init every 6th render, unless the app passes `fast` or `clear`
+6. **`image.ts`** converts the PNG to panel bytes
+7. **`epd.ts`** powers the panel on, runs that init, sends the frame over SPI, waits for BUSY and puts the panel into deep sleep with its power off

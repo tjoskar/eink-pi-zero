@@ -1,9 +1,6 @@
 .env
 .env.pi
 logs/
-venv
-__pycache__/
-*.pyc
 .DS_Store
 .cache/
 *.png
