@@ -1,10 +1,14 @@
 {
   "name": "hello-world",
   "private": true,
+  "files": [
+    "dist"
+  ],
   "type": "module",
   "scripts": {
     "dev": "MOCK=1 tsx --conditions=source --env-file-if-exists=../../.env main.tsx",
-    "dev:watch": "MOCK=1 tsx --conditions=source --env-file-if-exists=../../.env --watch main.tsx"
+    "dev:watch": "MOCK=1 tsx --conditions=source --env-file-if-exists=../../.env --watch main.tsx",
+    "build": "rm -rf dist && esbuild main.tsx --bundle --platform=node --format=esm --packages=external --outfile=dist/main.js --sourcemap"
   },
   "dependencies": {
     "@tjoskar/eink": "workspace:*"
