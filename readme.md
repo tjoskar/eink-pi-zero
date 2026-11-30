@@ -28,7 +28,7 @@ This renders `preview.png` in `examples/hello-world/`. Open it to see the output
 ## Repository layout
 
 ```
-packages/eink/      the Framework, @tjoskar/eink (with its fonts/ and python/)
+packages/eink/      the Framework, @tjoskar/eink (with its fonts/)
 examples/<name>/    one package per Example
 dashboard/          my own Dashboard
 ```

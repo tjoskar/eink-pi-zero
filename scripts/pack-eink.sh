@@ -37,7 +37,7 @@ for required in fonts/noto-sans-regular.ttf fonts/titan-one-regular.ttf fonts/ma
   grep -qxF "$required" <<<"$files" || fail "$required is missing from the tarball"
 done
 
-leaked=$(grep -E '^(src|scripts)/|\.test\.|\.tsx?$|^tsconfig|__pycache__' <<<"$files" | grep -v '\.d\.ts$' || true)
+leaked=$(grep -E '^(src|scripts)/|\.test\.|\.tsx?$|^tsconfig' <<<"$files" | grep -v '\.d\.ts$' || true)
 [[ -z $leaked ]] || fail "sources or tests in the tarball:"$'\n'"$leaked"
 
 if grep -qE '"(workspace|catalog):' <<<"$manifest"; then

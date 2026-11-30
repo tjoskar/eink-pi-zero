@@ -84,7 +84,11 @@ async function runUntil(done: () => boolean): Promise<void> {
   }
 }
 
-/** What the panel saw, in the golden files' format (see python/record_golden.py). */
+/**
+ * What the panel saw, in the golden files' format. They were recorded from
+ * Waveshare's Python driver by python/record_golden.py, removed after the
+ * Node driver trial (it is in git history, e.g. on commit 76c6315).
+ */
 const hex = (b: number) => b.toString(16).padStart(2, "0");
 
 function panelView(ops: Op[]): string {
