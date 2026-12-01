@@ -2,25 +2,28 @@ import type { Canvas } from "./canvas/napi-canvas.ts";
 import type { LayoutNode, LayoutResult, LayoutBox } from "./layout/types.ts";
 import { getLayoutEngine } from "./layout/mod.ts";
 import type {
-  ElementProps,
+  ImageProps,
   JSXElement,
   JSXChildren,
   LineChartProps,
   TextProps,
+  ViewProps,
 } from "./runtime/types.ts";
 import { resolveColor, buildFontString, getDefaultFont, getDefaultFontSize } from "./theme.ts";
 import { measureTextWidth, fitText } from "./canvas/measure-text.ts";
+import { drawLineChart } from "./components/line-chart.tsx";
 
 /**
  * An element with every function component called: only intrinsic elements
  * (and fragments) remain, and `children` holds the resolved child elements.
  * Strings and numbers stay in `props.children`, where <text> reads them.
  */
-interface ResolvedElement {
-  type: string;
-  props: ElementProps;
-  children: ResolvedElement[];
-}
+type ResolvedElement = (
+  | { type: "view" | "fragment"; props: ViewProps }
+  | { type: "text"; props: TextProps }
+  | { type: "image"; props: ImageProps }
+  | { type: "linechart"; props: LineChartProps }
+) & { children: ResolvedElement[] };
 
 /**
  * Call function components until an intrinsic element remains, or `null`
@@ -44,11 +47,12 @@ async function resolveTree(element: JSXElement): Promise<ResolvedElement | null>
   if (resolved === null) return null;
 
   const children = await Promise.all(childElements(resolved.props.children).map(resolveTree));
+  // The props were type-checked against JSX.IntrinsicElements for this type.
   return {
-    type: resolved.type as string,
+    type: resolved.type,
     props: resolved.props,
     children: children.filter((child): child is ResolvedElement => child !== null),
-  };
+  } as ResolvedElement;
 }
 
 /** The element children, without null/undefined, strings and numbers. */
@@ -152,146 +156,6 @@ function buildLayoutTree(element: ResolvedElement): LayoutNode {
 }
 
 /**
- * Draw a line chart to the canvas.
- *
- * @param props - LineChart props
- * @param box - The bounding box for the chart
- * @param canvas - The canvas to draw to
- */
-function drawLineChart(props: LineChartProps, box: LayoutBox, canvas: Canvas): void {
-  const {
-    data,
-    markedIndex,
-    xLabelCount,
-    yLabelCount,
-    xLabels,
-    showAxisLines = true,
-    stepLine = false,
-  } = props;
-
-  if (!data || data.length === 0) return;
-
-  // Chart dimensions and margins for labels
-  const labelFont = buildFontString(12);
-  const yLabelWidth = yLabelCount ? 40 : 0;
-  const xLabelHeight = xLabelCount || xLabels ? 20 : 0;
-
-  const chartX = box.x + yLabelWidth;
-  const chartY = box.y;
-  const chartWidth = box.width - yLabelWidth;
-  const chartHeight = box.height - xLabelHeight;
-
-  // Calculate data bounds
-  const minValue = Math.min(...data);
-  const maxValue = Math.max(...data);
-  const valueRange = maxValue - minValue || 1; // Avoid division by zero
-
-  // Helper to convert data index to X coordinate
-  const indexToX = (index: number): number => {
-    return chartX + (index / (data.length - 1)) * chartWidth;
-  };
-
-  // Helper to convert value to Y coordinate (inverted, since Y grows downward)
-  const valueToY = (value: number): number => {
-    return chartY + chartHeight - ((value - minValue) / valueRange) * chartHeight;
-  };
-
-  // Draw Y-axis labels, left-aligned in the label column. Each label is
-  // centred 4 px below its value, so the top label stays (almost) inside the box.
-  if (yLabelCount && yLabelCount > 0) {
-    canvas.setFont(labelFont);
-    canvas.setFillColor(resolveColor("darkGray"));
-    canvas.setTextAlign("left");
-    canvas.setTextBaseline("middle");
-
-    for (let i = 0; i < yLabelCount; i++) {
-      const value = minValue + (valueRange * i) / (yLabelCount - 1);
-      const y = valueToY(value);
-      const label = Number.isInteger(value) ? String(value) : value.toFixed(1);
-      canvas.fillText(label, box.x, y + 4);
-    }
-  }
-
-  // Draw X-axis labels, centred under their data point in the label row
-  if (xLabels || xLabelCount) {
-    canvas.setFont(labelFont);
-    canvas.setFillColor(resolveColor("darkGray"));
-    canvas.setTextAlign("center");
-    canvas.setTextBaseline("middle");
-
-    const labelsToShow = xLabels || [];
-    const count = xLabels ? xLabels.length : xLabelCount!;
-
-    for (let i = 0; i < count; i++) {
-      // Calculate which data index this label corresponds to
-      const dataIndex = Math.floor((i / (count - 1)) * (data.length - 1));
-
-      const x = indexToX(dataIndex);
-      const label = xLabels ? labelsToShow[i] : String(dataIndex);
-
-      canvas.fillText(label, x, chartY + chartHeight + xLabelHeight / 2);
-    }
-  }
-
-  // Draw axis lines
-  if (showAxisLines) {
-    canvas.setStrokeColor(resolveColor("darkGray"));
-    canvas.setLineWidth(1);
-    canvas.beginPath();
-    // Y-axis
-    canvas.moveTo(chartX, chartY);
-    canvas.lineTo(chartX, chartY + chartHeight);
-    // X-axis
-    canvas.lineTo(chartX + chartWidth, chartY + chartHeight);
-    canvas.stroke();
-  }
-
-  // Draw the line graph
-  canvas.setStrokeColor(resolveColor("black"));
-  canvas.setLineWidth(2);
-  canvas.beginPath();
-  canvas.moveTo(indexToX(0), valueToY(data[0]));
-
-  if (stepLine) {
-    for (let i = 1; i < data.length; i++) {
-      // Horizontal line at previous value to current x
-      canvas.lineTo(indexToX(i), valueToY(data[i - 1]));
-      // Vertical jump to new value
-      canvas.lineTo(indexToX(i), valueToY(data[i]));
-    }
-  } else {
-    for (let i = 1; i < data.length; i++) {
-      canvas.lineTo(indexToX(i), valueToY(data[i]));
-    }
-  }
-  canvas.stroke();
-
-  // Draw marked point (larger, filled circle)
-  if (markedIndex !== undefined && markedIndex >= 0 && markedIndex < data.length) {
-    const x = indexToX(markedIndex);
-    const y = valueToY(data[markedIndex]);
-
-    // Outer circle (dark gray ring)
-    canvas.setFillColor(resolveColor("darkGray"));
-    canvas.beginPath();
-    canvas.arc(x, y, 8, 0, Math.PI * 2);
-    canvas.fill();
-
-    // Inner circle (white)
-    canvas.setFillColor(resolveColor("white"));
-    canvas.beginPath();
-    canvas.arc(x, y, 5, 0, Math.PI * 2);
-    canvas.fill();
-
-    // Center dot (black)
-    canvas.setFillColor(resolveColor("black"));
-    canvas.beginPath();
-    canvas.arc(x, y, 2, 0, Math.PI * 2);
-    canvas.fill();
-  }
-}
-
-/**
  * Draw an element and its children to the canvas.
  *
  * @param element - The resolved JSX element to draw
@@ -343,10 +207,9 @@ async function drawElementContent(
 
     case "text": {
       // Set text styles using theme
-      const textProps = props as TextProps;
-      const style = textStyle(textProps);
+      const style = textStyle(props);
       canvas.setFont(style.font);
-      canvas.setFillColor(resolveColor(textProps.color ?? "black"));
+      canvas.setFillColor(resolveColor(props.color ?? "black"));
 
       // Get text content, shortened with "…" if the box is too narrow
       const padding = props.padding ?? 0;
@@ -356,7 +219,7 @@ async function drawElementContent(
       canvas.setTextBaseline("middle");
 
       // Horizontal alignment
-      const align = textProps.textAlign ?? "left";
+      const align = props.textAlign ?? "left";
       canvas.setTextAlign(align);
       let textX: number;
       if (align === "center") {
@@ -371,15 +234,14 @@ async function drawElementContent(
     }
 
     case "image": {
-      const imageProps = props as { src?: string };
-      if (imageProps.src) {
-        await canvas.drawImage(imageProps.src, box.x, box.y, box.width, box.height);
+      if (props.src) {
+        await canvas.drawImage(props.src, box.x, box.y, box.width, box.height);
       }
       break;
     }
 
     case "linechart": {
-      drawLineChart(props as LineChartProps, box, canvas);
+      drawLineChart(props, box, canvas);
       break;
     }
 
