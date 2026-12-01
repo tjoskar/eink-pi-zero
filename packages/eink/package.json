@@ -1,6 +1,6 @@
 {
   "name": "@tjoskar/eink",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "description": "Render JSX to a Waveshare e-ink panel from a Raspberry Pi.",
   "license": "MIT",
   "repository": {
