@@ -8,7 +8,7 @@ Build declarative UI components with JSX, get type safety and snapshot testing, 
 
 ## Hardware Guide
 
-Want to build your own? You can find a pdf version of my book here: https://github.com/tjoskar/eink-pi-zero/tree/main/ebook If the book or code is useful to you, feel free to send a small donation my way, thanks: https://buymeacoffee.com/tjoskar
+Want to build your own? My guide [How to build an E-Ink Dashboard](https://tjoskar.dev/posts/2025-11-02-eink-pi/) walks you through everything, from the hardware and wiring to deploying your own app. If the guide or code is useful to you, feel free to send a small donation my way, thanks: https://buymeacoffee.com/tjoskar
 
 ## Quick Start
 

@@ -4,6 +4,10 @@ All notable changes to `@tjoskar/eink` are documented here. The format is based 
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-01
+
+First published release. The entries below are changes since the code the PDF book used (tag `book-v2`), for readers coming from there.
+
 ### Added
 
 - `<text>` without an explicit `width` is now as wide as its text (measured with the same font as it is drawn), so several texts in a row lay out side by side instead of collapsing to 0 px. An explicit `width` still wins. Single line only; height is unchanged.
@@ -28,8 +32,9 @@ All notable changes to `@tjoskar/eink` are documented here. The format is based 
 - Images must be 800x480; the Python daemon also rotated 480x800 images.
 - The package no longer contains `python/` (the daemon and Waveshare's Python driver).
 
-- The `fetch-example-openweather` Example drops its hard-coded text widths; its snapshot is updated (the big temperature no longer overflows its box, forecast columns grow to fit their text).
-
 ### Fixed
 
 - **Breaking (visual):** 12 icon names drew another glyph than their name: `thermostat`, `wb_iridescent`, `air`, `umbrella`, `thunderstorm`, `severe_cold`, `blur_on`, `wind_power`, `light`, `local_laundry_service`, `dry_cleaning` and `local_fire_department`. They now draw their own glyph; to keep the old look, use the name of the glyph it drew (e.g. `severe_cold` drew `weather_snowy`, `wind_power` drew `air`, `wb_iridescent` drew `sunny`, `local_fire_department` drew `directions_car`). A test checks every name against the font.
+
+[Unreleased]: https://github.com/tjoskar/eink-pi-zero/compare/eink-v1.0.0...HEAD
+[1.0.0]: https://github.com/tjoskar/eink-pi-zero/releases/tag/eink-v1.0.0
