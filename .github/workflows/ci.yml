@@ -10,7 +10,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: jdx/mise-action@v5
-      - run: pnpm install
+      - run: pnpm install --frozen-lockfile
       - run: pnpm fmt --check
       - run: pnpm lint
       - run: pnpm typecheck
@@ -20,4 +20,19 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: docker build -t eink-test -f Dockerfile.test .
-      - run: docker run --rm eink-test
+      # No --rm: on failure the container is kept so its *.actual.png and
+      # *.diff.png can be copied out and uploaded.
+      - run: docker run --name eink-test eink-test
+      - name: Copy snapshot diffs out of the container
+        if: failure()
+        run: |
+          docker container inspect eink-test > /dev/null 2>&1 || exit 0
+          mkdir -p snapshot-diffs
+          docker cp eink-test:/app - |
+            tar -x -C snapshot-diffs --wildcards --no-anchored '*.actual.png' '*.diff.png' || true
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: snapshot-diffs
+          path: snapshot-diffs/
+          if-no-files-found: ignore
