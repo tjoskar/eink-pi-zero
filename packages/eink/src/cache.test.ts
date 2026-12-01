@@ -43,3 +43,11 @@ test("createCache read with allowStale returns expired data", () => {
   cache.write("stale data");
   expect(cache.read(true)).toBe("stale data");
 });
+
+test.each([0, "", false])("createCache keeps the falsy value %j", (value) => {
+  const file = `test-falsy-${typeof value}-${Date.now()}.json`;
+  testFiles.push(file);
+  const cache = createCache<number | string | boolean>({ file });
+  cache.write(value);
+  expect(cache.read()).toBe(value);
+});

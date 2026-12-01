@@ -31,6 +31,11 @@ test("resolveColor passes through unknown strings", () => {
   expect(resolveColor("potato")).toBe("potato");
 });
 
+test("resolveColor passes through names that are only on Object.prototype", () => {
+  expect(resolveColor("constructor")).toBe("constructor");
+  expect(resolveColor("toString")).toBe("toString");
+});
+
 test("buildFontString builds correct CSS font string with defaults", () => {
   expect(buildFontString()).toBe("16px Noto Sans");
 });

@@ -41,7 +41,7 @@ export function createCache<T>(opts: CacheOptions<T>) {
       try {
         if (!existsSync(path)) return null;
         const envelope: CacheEnvelope<T> = JSON.parse(readFileSync(path, "utf-8"));
-        if (!envelope.data) return null;
+        if (envelope.data == null) return null;
         if (allowStale || isFresh(envelope)) return envelope.data;
         return null;
       } catch (err) {

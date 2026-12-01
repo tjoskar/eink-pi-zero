@@ -17,7 +17,11 @@ export async function fetchJson<T>(
 ): Promise<T | null> {
   const { timeout, label = "HTTP", ...init } = opts ?? {};
   try {
-    if (timeout) init.signal = AbortSignal.timeout(timeout);
+    if (timeout) {
+      // Aborts on the timeout or the caller's own signal, whichever comes first
+      const timer = AbortSignal.timeout(timeout);
+      init.signal = init.signal ? AbortSignal.any([init.signal, timer]) : timer;
+    }
     const resp = await request(input, init);
     if (!resp.ok) {
       console.error(`${label} HTTP ${resp.status}`);

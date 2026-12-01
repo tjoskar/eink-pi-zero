@@ -108,8 +108,8 @@ export function getDefaultFontSize(): number {
  * @returns The hex color value
  */
 export function resolveColor(color: string): string {
-  // If it's a known color name, use the theme value
-  if (color in currentTheme.colors) {
+  // A color name of the theme (own keys only: not "constructor", "toString")
+  if (Object.hasOwn(currentTheme.colors, color)) {
     return currentTheme.colors[color];
   }
   // Otherwise return as-is (assume it's a valid CSS color)
