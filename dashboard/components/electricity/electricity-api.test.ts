@@ -1,10 +1,10 @@
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { setRequest, type RequestFn } from "@tjoskar/eink";
 import { MOCK_TIBBER_RESPONSE } from "../../__fixtures__/mock-api-responses.ts";
 import { overrideConfig } from "../../config.ts";
-import { getElectricityData } from "./electricity-api.ts";
+import { getElectricityData, processResponse } from "./electricity-api.ts";
 
-// The cache lives in memory and starts empty in each test, so every call fetches.
+// The cache lives in memory: each test starts empty, and a test can fill it.
 const { cacheFiles, isCache } = vi.hoisted(() => ({
   cacheFiles: new Map<string, string>(),
   isCache: (path: unknown) => typeof path === "string" && path.includes(".cache"),
@@ -25,54 +25,122 @@ vi.mock("node:fs", async (importOriginal) => {
   };
 });
 
-/** How long Tibber takes to answer, in ms. */
-let answerAfter = 0;
+/** Saturday 2026-03-07 at `hour`:`minute`, local time, the fixture's day. */
+const at = (hour: number, minute = 0) => new Date(2026, 2, 7, hour, minute);
 
-/** Tibber answers after `answerAfter` ms, unless the request is aborted first. */
-const slowTibber: RequestFn = (input, init) => {
-  const url = input instanceof Request ? input.url : input.toString();
-  if (!url.includes("tibber.com")) throw new Error(`Unexpected ${url}`);
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => resolve(Response.json(MOCK_TIBBER_RESPONSE)), answerAfter);
-    init?.signal?.addEventListener("abort", () => {
-      clearTimeout(timer);
-      reject(init.signal?.reason);
-    });
+/** A copy of the fixture with other consumption nodes. */
+function withNodes(nodes: Array<{ cost: number | null; consumption: number | null }>) {
+  const response = structuredClone(MOCK_TIBBER_RESPONSE);
+  response.data.viewer.homes[0].consumption.nodes = nodes as any;
+  return response;
+}
+
+describe("processResponse", () => {
+  test("highlights the hour now falls in, with its price and level", () => {
+    const data = processResponse(MOCK_TIBBER_RESPONSE, at(14, 30).getTime());
+    const entry = MOCK_TIBBER_RESPONSE.data.viewer.homes[0].currentSubscription.priceInfo.today[14];
+    expect(data?.prices).toHaveLength(48);
+    expect(data?.highlightIndex).toBe(14);
+    expect(data?.currentPrice).toBe(Math.trunc(entry.total * 100));
+    expect(entry.level).toBe("EXPENSIVE");
+    expect(data?.levelLabel).toBe("Dyrt");
   });
-};
 
-let restoreRequest: () => void;
-let silence: Array<{ mockRestore(): void }>;
+  test("tomorrow's prices count, and the last one covers an hour", () => {
+    const tomorrow11pm = new Date(2026, 2, 8, 23, 59).getTime();
+    expect(processResponse(MOCK_TIBBER_RESPONSE, tomorrow11pm)?.highlightIndex).toBe(47);
+    const dayAfter = new Date(2026, 2, 9, 0, 0).getTime();
+    expect(processResponse(MOCK_TIBBER_RESPONSE, dayAfter)?.highlightIndex).toBe(-1);
+  });
 
-beforeAll(() => {
-  overrideConfig({ tibberToken: "test-token" });
-  restoreRequest = setRequest(slowTibber);
+  test("no current hour: no label and price 0", () => {
+    const data = processResponse(MOCK_TIBBER_RESPONSE, new Date(2026, 2, 1).getTime());
+    expect(data?.highlightIndex).toBe(-1);
+    expect(data?.levelLabel).toBe("");
+    expect(data?.currentPrice).toBe(0);
+  });
+
+  test("a day missing either value is dropped from both, so costs stay under their bars", () => {
+    const data = processResponse(
+      withNodes([
+        { consumption: 8, cost: 12 },
+        { consumption: 9, cost: null },
+        { consumption: null, cost: 11 },
+        { consumption: 7, cost: 10 },
+        { consumption: null, cost: null },
+      ]),
+    );
+    expect(data?.consumption).toEqual([8, 7]);
+    expect(data?.consumptionCosts).toEqual([12, 10]);
+  });
+
+  test("no homes: null", () => {
+    expect(processResponse({ data: { viewer: { homes: [] } } })).toBeNull();
+  });
 });
 
-afterAll(() => restoreRequest());
+describe("getElectricityData", () => {
+  /** What Tibber answers with HTTP 200. */
+  let answer: unknown;
+  let requests = 0;
 
-beforeEach(() => {
-  cacheFiles.clear();
-  silence = [
-    vi.spyOn(console, "error").mockImplementation(() => {}),
-    vi.spyOn(console, "log").mockImplementation(() => {}),
-  ];
-});
+  const fakeTibber: RequestFn = async (input) => {
+    const url = input instanceof Request ? input.url : input.toString();
+    if (!url.includes("tibber.com")) throw new Error(`Unexpected ${url}`);
+    requests++;
+    return Response.json(answer);
+  };
 
-afterEach(() => {
-  for (const spy of silence) spy.mockRestore();
-});
+  let restoreRequest: () => void;
+  let silence: Array<{ mockRestore(): void }>;
 
-test("Tibber may take longer than 1 s, within API_TIMEOUT (a cold start on the Pi)", async () => {
-  overrideConfig({ apiTimeout: 2_000 });
-  answerAfter = 1_100;
-  expect((await getElectricityData())?.prices.length).toBeGreaterThan(0);
-});
+  beforeAll(() => {
+    overrideConfig({ tibberToken: "test-token" });
+    restoreRequest = setRequest(fakeTibber);
+  });
 
-test("Tibber slower than API_TIMEOUT is given up on", async () => {
-  overrideConfig({ apiTimeout: 20 });
-  answerAfter = 500;
-  const started = performance.now();
-  expect(await getElectricityData()).toBeNull();
-  expect(performance.now() - started).toBeLessThan(400);
+  afterAll(() => restoreRequest());
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(at(10));
+    cacheFiles.clear();
+    requests = 0;
+    answer = MOCK_TIBBER_RESPONSE;
+    silence = [
+      vi.spyOn(console, "error").mockImplementation(() => {}),
+      vi.spyOn(console, "log").mockImplementation(() => {}),
+    ];
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    for (const spy of silence) spy.mockRestore();
+  });
+
+  test("fetches, then uses the cache", async () => {
+    expect((await getElectricityData())?.highlightIndex).toBe(10);
+    expect((await getElectricityData())?.highlightIndex).toBe(10);
+    expect(requests).toBe(1);
+  });
+
+  test("a GraphQL error keeps the last good cache, however old", async () => {
+    await getElectricityData();
+
+    // A day later the cache is stale, and Tibber answers 200 with an error.
+    vi.setSystemTime(new Date(2026, 2, 8, 11));
+    answer = { errors: [{ message: "Too many requests" }], data: null };
+
+    for (let i = 0; i < 2; i++) {
+      const data = await getElectricityData();
+      expect(data?.prices).toHaveLength(48);
+      expect(data?.highlightIndex).toBe(24 + 11);
+    }
+    expect(requests).toBe(3);
+  });
+
+  test("a GraphQL error with nothing cached: null", async () => {
+    answer = { errors: [{ message: "Unauthorized" }], data: null };
+    expect(await getElectricityData()).toBeNull();
+  });
 });

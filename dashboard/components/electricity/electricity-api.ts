@@ -1,4 +1,5 @@
-import { fetchJson, createCache } from "@tjoskar/eink";
+import { createCache } from "@tjoskar/eink";
+import { cachedJson } from "../../cached-json.ts";
 import { config } from "../../config.ts";
 
 const TIBBER_API_URL = "https://api.tibber.com/v1-beta/gql";
@@ -89,26 +90,15 @@ const cache = createCache<TibberResponse>({
   },
 });
 
-async function fetchTibberPrices(): Promise<TibberResponse | null> {
-  const token = config.tibberToken;
-  if (!token) {
-    console.error("TIBBER_TOKEN not set");
-    return null;
-  }
-
-  return fetchJson<TibberResponse>(TIBBER_API_URL, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({ query: TIBBER_QUERY }),
-    timeout: config.apiTimeout,
-    label: "Tibber",
-  });
+/**
+ * On errors Tibber's GraphQL API answers HTTP 200 with `{ errors, data: null }`;
+ * that must neither be shown nor replace a good cache.
+ */
+function isTibberResponse(data: unknown): data is TibberResponse {
+  return Array.isArray((data as TibberResponse | null)?.data?.viewer?.homes);
 }
 
-function processResponse(data: TibberResponse): ElectricityData | null {
+export function processResponse(data: TibberResponse, now = Date.now()): ElectricityData | null {
   try {
     const homes = data.data?.viewer?.homes;
     if (!homes || homes.length === 0) return null;
@@ -122,7 +112,6 @@ function processResponse(data: TibberResponse): ElectricityData | null {
     const prices = combined.map((e) => Math.trunc(e.total * 100));
 
     // Determine highlight index: entry whose startsAt <= now < next startsAt
-    const now = Date.now();
     let highlightIndex = -1;
 
     for (let i = 0; i < combined.length; i++) {
@@ -160,13 +149,11 @@ function processResponse(data: TibberResponse): ElectricityData | null {
     const consumption: number[] = [];
     const consumptionCosts: number[] = [];
 
+    // Keep only days with both values, so each cost label stays under its bar.
     for (const n of nodes) {
-      if (n.consumption != null) {
-        consumption.push(n.consumption);
-      }
-      if (n.cost != null) {
-        consumptionCosts.push(n.cost);
-      }
+      if (n.consumption == null || n.cost == null) continue;
+      consumption.push(n.consumption);
+      consumptionCosts.push(n.cost);
     }
 
     return {
@@ -184,22 +171,24 @@ function processResponse(data: TibberResponse): ElectricityData | null {
 }
 
 export async function getElectricityData(): Promise<ElectricityData | null> {
-  const cached = cache.read();
-  if (cached) {
-    return processResponse(cached);
+  if (!config.tibberToken) {
+    console.error("TIBBER_TOKEN not set");
+    return null;
   }
 
-  const fetched = await fetchTibberPrices();
-  if (fetched) {
-    cache.write(fetched);
-    return processResponse(fetched);
-  }
-
-  const stale = cache.read(true);
-  if (stale) {
-    console.log("Using stale electricity cache as fallback");
-    return processResponse(stale);
-  }
-
-  return null;
+  const response = await cachedJson({
+    cache,
+    label: "Tibber",
+    url: TIBBER_API_URL,
+    init: {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${config.tibberToken}`,
+      },
+      body: JSON.stringify({ query: TIBBER_QUERY }),
+    },
+    isValid: isTibberResponse,
+  });
+  return response ? processResponse(response) : null;
 }

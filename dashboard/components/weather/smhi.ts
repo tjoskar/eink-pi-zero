@@ -12,7 +12,8 @@
  * `intervalParametersStartTime` to `time`.
  */
 
-import { fetchJson, createCache } from "@tjoskar/eink";
+import { createCache } from "@tjoskar/eink";
+import { cachedJson } from "../../cached-json.ts";
 import { config } from "../../config.ts";
 
 interface SmhiResponse {
@@ -79,25 +80,11 @@ function isResponse(data: unknown): data is SmhiResponse {
   return Array.isArray((data as SmhiResponse | null)?.timeSeries);
 }
 
-async function fetchResponse(): Promise<SmhiResponse | null> {
-  const cached = cache.read();
-  if (isResponse(cached)) return cached;
-
+function fetchResponse(): Promise<SmhiResponse | null> {
   const url =
     `https://opendata-download-metfcst.smhi.se/api/category/snow1g/version/1` +
     `/geotype/point/lon/${config.weatherLon}/lat/${config.weatherLat}/data.json`;
-  const fresh = await fetchJson<SmhiResponse>(url, { timeout: config.apiTimeout, label: "SMHI" });
-  if (isResponse(fresh)) {
-    cache.write(fresh);
-    return fresh;
-  }
-
-  const stale = cache.read(true);
-  if (isResponse(stale)) {
-    console.log("Using stale SMHI cache as fallback");
-    return stale;
-  }
-  return null;
+  return cachedJson({ cache, label: "SMHI", url, isValid: isResponse });
 }
 
 /** The Forecast steps, or an empty list when SMHI is down and nothing is cached. */
