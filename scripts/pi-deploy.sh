@@ -51,9 +51,9 @@ if [[ -f $app_dir/$unit ]]; then
 fi
 
 echo "=== Copying to $host:~/$remote_dir ==="
-# --delete drops files from earlier deploys, but never the Pi's .env, the
-# cache or lgpio's notification pipe (.lgd-nfy*), which the running app owns.
-rsync -az --delete --filter='P /.env' --filter='P /.cache/' --filter='P /.lgd-nfy*' "$stage/$name/" "$host:$remote_dir/"
+# --delete drops files from earlier deploys, but never the Pi's .env or the
+# cache, which the running app owns.
+rsync -az --delete --filter='P /.env' --filter='P /.cache/' "$stage/$name/" "$host:$remote_dir/"
 
 if [[ -f $app_dir/$unit ]]; then
   echo "=== Restarting $unit ==="

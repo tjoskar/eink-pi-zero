@@ -51,13 +51,4 @@ sudo loginctl enable-linger "$USER"
 sudo reboot
 ```
 
-Moving from the old system unit (`eink-panel`, deployed to `~/eink-panel/`)? Remove it first, so it never drives the panel at the same time as the new one:
-
-```bash
-sudo systemctl disable --now eink-panel
-sudo rm /etc/systemd/system/eink-panel.service /etc/logrotate.d/eink-panel
-sudo systemctl daemon-reload
-rm -rf ~/eink-panel
-```
-
 Settings go in `dashboard/.env.pi` on your computer (copy `.env.example`). Logs: `journalctl --user-unit eink-dashboard -f`.
