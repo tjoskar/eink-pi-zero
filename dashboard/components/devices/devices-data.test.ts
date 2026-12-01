@@ -7,7 +7,6 @@ let d: Devices;
 // A fresh module per test: the Devices live in module state.
 beforeEach(async () => {
   vi.resetModules();
-  vi.spyOn(console, "log").mockImplementation(() => {});
   d = await import("./devices-data.ts");
 });
 

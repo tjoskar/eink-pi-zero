@@ -5,6 +5,8 @@ import {
   setTheme,
   EINK_BW_THEME,
   setRequest,
+  setCacheStore,
+  memoryCacheStore,
   fontPath,
 } from "@tjoskar/eink";
 import type { RequestFn } from "@tjoskar/eink";
@@ -35,28 +37,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const SNAPSHOTS_DIR = join(__dirname, "__snapshots__");
 
 vi.useFakeTimers();
-vi.spyOn(console, "log").mockImplementation(() => {});
 vi.setSystemTime(new Date(2026, 2, 7, 14, 30, 0));
-
-// Mock node:fs selectively — block cache files but allow font loading
-vi.mock("node:fs", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("node:fs")>();
-  return {
-    ...actual,
-    existsSync: (path: string) => {
-      if (typeof path === "string" && path.includes(".cache/")) return false;
-      return actual.existsSync(path);
-    },
-    writeFileSync: (path: string, ...args: any[]) => {
-      if (typeof path === "string" && path.includes(".cache/")) return;
-      (actual.writeFileSync as any)(path, ...args);
-    },
-    mkdirSync: (path: string, ...args: any[]) => {
-      if (typeof path === "string" && path.includes(".cache")) return;
-      (actual.mkdirSync as any)(path, ...args);
-    },
-  };
-});
 
 let restoreRequest: () => void;
 /** The SMHI warnings response (undefined: 503); the real one covers nothing near the house. */
@@ -126,7 +107,11 @@ function setFullState(): void {
   for (const [topic, value] of readings) setReading(topic, value);
 }
 
-beforeEach(setFullState);
+// An empty cache per test, so every test fetches from mockFetch.
+beforeEach(() => {
+  setCacheStore(memoryCacheStore());
+  setFullState();
+});
 
 test("home dashboard renders consistently", async () => {
   const actualPng = (await renderApp()).toPng();

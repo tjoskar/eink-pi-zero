@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { setRequest, type RequestFn } from "@tjoskar/eink";
 import { cachedJson, type JsonCache } from "./cached-json.ts";
 
@@ -33,7 +33,6 @@ const fakeFetch: RequestFn = async () => {
 };
 
 let restoreRequest: () => void;
-let silence: Array<{ mockRestore(): void }>;
 
 beforeAll(() => {
   restoreRequest = setRequest(fakeFetch);
@@ -43,14 +42,6 @@ afterAll(() => restoreRequest());
 
 beforeEach(() => {
   requests = 0;
-  silence = [
-    vi.spyOn(console, "error").mockImplementation(() => {}),
-    vi.spyOn(console, "log").mockImplementation(() => {}),
-  ];
-});
-
-afterEach(() => {
-  for (const spy of silence) spy.mockRestore();
 });
 
 const get = (cache: JsonCache<Body>) =>

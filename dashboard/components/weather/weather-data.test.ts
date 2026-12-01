@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
-import { setRequest, type RequestFn } from "@tjoskar/eink";
+import { memoryCacheStore, setCacheStore, setRequest, type RequestFn } from "@tjoskar/eink";
 import {
   MOCK_SMHI_RESPONSE,
   MOCK_OPEN_METEO_UV_RESPONSE,
@@ -7,27 +7,6 @@ import {
 import { overrideConfig } from "../../config.ts";
 import { OUTDOOR_TEMPERATURE_TOPIC, readingsState, setReading } from "../../readings.ts";
 import { getWeatherDisplayData } from "./weather-data.ts";
-
-// The caches live in memory: each test starts empty, and a test can fill them.
-const { cacheFiles, isCache } = vi.hoisted(() => ({
-  cacheFiles: new Map<string, string>(),
-  isCache: (path: unknown) => typeof path === "string" && path.includes(".cache"),
-}));
-vi.mock("node:fs", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("node:fs")>();
-  return {
-    ...actual,
-    mkdirSync: (path: string, ...rest: any[]) =>
-      isCache(path) ? undefined : (actual.mkdirSync as any)(path, ...rest),
-    existsSync: (path: string) => (isCache(path) ? cacheFiles.has(path) : actual.existsSync(path)),
-    readFileSync: (path: string, ...rest: any[]) =>
-      isCache(path) ? cacheFiles.get(path) : (actual.readFileSync as any)(path, ...rest),
-    writeFileSync: (path: string, data: string, ...rest: any[]) =>
-      isCache(path)
-        ? void cacheFiles.set(path, data)
-        : (actual.writeFileSync as any)(path, data, ...rest),
-  };
-});
 
 type Responses = { smhi: unknown; uv: unknown };
 let responses: Responses;
@@ -61,7 +40,7 @@ function smhiWith(changes: Record<number, Record<string, number>>) {
 const at = (hour: number, minute = 0) => new Date(2026, 2, 7, hour, minute);
 
 let restoreRequest: () => void;
-let silence: Array<{ mockRestore(): void }>;
+let restoreCache: () => void;
 
 beforeAll(() => {
   overrideConfig({ weatherLat: "59.3293", weatherLon: "18.0686", apiTimeout: 1000 });
@@ -73,19 +52,15 @@ afterAll(() => restoreRequest());
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(at(14, 30));
-  cacheFiles.clear();
+  restoreCache = setCacheStore(memoryCacheStore());
   requested.length = 0;
   readingsState.set(new Map());
   responses = { smhi: MOCK_SMHI_RESPONSE, uv: MOCK_OPEN_METEO_UV_RESPONSE };
-  silence = [
-    vi.spyOn(console, "error").mockImplementation(() => {}),
-    vi.spyOn(console, "log").mockImplementation(() => {}),
-  ];
 });
 
 afterEach(() => {
   vi.useRealTimers();
-  for (const spy of silence) spy.mockRestore();
+  restoreCache();
 });
 
 describe("current weather", () => {
@@ -135,7 +110,7 @@ describe("current weather", () => {
     const withColdStep = await getWeatherDisplayData();
     expect(withColdStep?.current.temp).toBe("-9°");
 
-    cacheFiles.clear();
+    setCacheStore(memoryCacheStore()); // an empty cache
     responses.smhi = smhiWith({ 18: { precipitation_amount_mean: -9 } });
     expect((await getWeatherDisplayData())?.current.rain).toBe("0.8 mm");
   });

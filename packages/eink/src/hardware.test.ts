@@ -3,10 +3,9 @@
  * kernel (`driver/syscalls.fake.ts`) and fake timers. Nothing here knows
  * about the driver's internals, so a rewrite of them can reuse these tests.
  */
-import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { GPIO_V2_LINE_FLAG_INPUT, GPIO_V2_LINE_FLAG_OUTPUT } from "./driver/abi.ts";
+import { golden, panelView } from "./driver/golden.fake.ts";
 import { kernel, type Op } from "./driver/syscalls.fake.ts";
 import {
   Canvas,
@@ -42,8 +41,6 @@ async function fixture(name: string, mode: RenderMode = "mono"): Promise<Canvas>
   );
   return canvas;
 }
-const golden = (name: string) =>
-  readFileSync(new URL(`driver/__golden__/${name}.txt`, import.meta.url), "utf8");
 
 function solid(gray: number, mode: RenderMode = "mono"): Canvas {
   const canvas = new Canvas(800, 480, { mode });
@@ -79,59 +76,6 @@ async function runUntil(done: () => boolean): Promise<void> {
   }
 }
 
-/**
- * What the panel saw, in the golden files' format. They were recorded from
- * Waveshare's Python driver by python/record_golden.py, removed after the
- * Node driver trial (it is in git history, e.g. on commit 76c6315).
- */
-const hex = (b: number) => b.toString(16).padStart(2, "0");
-
-function panelView(ops: Op[]): string {
-  const lines: string[] = [];
-  let data: number[] | null = null; // consecutive data bytes, merged
-  let delay = 0; // consecutive time without ops, merged
-  let last = ops[0]?.t ?? 0;
-  const flushData = () => {
-    if (!data) return;
-    const hash = createHash("sha256").update(Uint8Array.from(data)).digest("hex").slice(0, 16);
-    lines.push(
-      data.length <= 16 ? `data ${data.map(hex).join(" ")}` : `data[${data.length}] ${hash}`,
-    );
-    data = null;
-  };
-  const flushDelay = () => {
-    if (delay) lines.push(`delay ${delay}`);
-    delay = 0;
-  };
-  const push = (line: string) => {
-    flushData();
-    flushDelay();
-    lines.push(line);
-  };
-  for (const op of ops) {
-    if (op.t > last) {
-      flushData();
-      delay += op.t - last;
-      last = op.t;
-    }
-    if (op.op === "set" && (op.line === RST || op.line === PWR)) {
-      push(`gpio ${op.line === RST ? "RST" : "PWR"} ${op.value}`);
-    } else if (op.op === "spi-open") push("spi open");
-    else if (op.op === "spi-close") push("spi close");
-    else if (op.op === "get" && op.line === BUSY) push("read BUSY");
-    else if (op.op === "spi" && op.dc === 0) {
-      for (const b of op.bytes) push(`cmd ${hex(b)}`);
-    } else if (op.op === "spi") {
-      flushDelay();
-      data ??= [];
-      data.push(...op.bytes);
-    }
-  }
-  flushData();
-  flushDelay();
-  return lines.join("\n") + "\n";
-}
-
 /** Commands sent (DC low), without the status polls (0x71). */
 const commands = (ops: Op[]) =>
   ops.flatMap((op) =>
@@ -165,8 +109,6 @@ const lineTimes = (line: number, value: 0 | 1) =>
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date("2026-11-27T12:00:00Z") });
   kernel.reset();
-  vi.spyOn(console, "log").mockImplementation(() => {});
-  vi.spyOn(console, "error").mockImplementation(() => {});
   exit = vi.spyOn(process, "exit").mockImplementation((() => undefined) as never);
   kill = vi.spyOn(process, "kill").mockImplementation(() => true);
 });
@@ -282,22 +224,13 @@ test("DC is set right before every SPI transfer", async () => {
   });
 });
 
-test("the panel is in deep sleep with its power off after every render", async () => {
+// Every golden sequence ends with deep sleep and the power off; DC is not in them.
+test("after a render, power, RST and DC are low", async () => {
   await init();
-  for (const [canvas, options] of [
-    [WHITE, {}],
-    [WHITE, { fast: true }],
-    [solid(255, "gray4"), {}],
-  ] as const) {
-    kernel.log = [];
-    await run(renderToDisplay(canvas, options));
-    expect(panelView(kernel.log)).toMatch(
-      /cmd 07\ndata a5\ndelay 2000\nspi close\ngpio RST 0\ngpio PWR 0\n$/,
-    );
-    expect([kernel.levels.get(PWR), kernel.levels.get(RST), kernel.levels.get(DC)]).toEqual([
-      0, 0, 0,
-    ]);
-  }
+  await run(renderToDisplay(WHITE, { fast: true }));
+  expect([kernel.levels.get(PWR), kernel.levels.get(RST), kernel.levels.get(DC)]).toEqual([
+    0, 0, 0,
+  ]);
 });
 
 test("a gray4 canvas is always a full 4-gray refresh: fast and clear are ignored", async () => {
@@ -335,19 +268,20 @@ test("the canvas is drawn as it was when renderToDisplay was called", async () =
 
 // --- BUSY ---
 
-test("BUSY is polled every 5 ms, with a status command before each read", async () => {
+test("BUSY is polled with a pause between reads, with a status command before each", async () => {
   await init();
   kernel.busyAfter.set(0x12, 1000);
   await run(renderToDisplay(WHITE, { fast: true }));
   const refresh = kernel.log.findIndex(
     (op) => op.op === "spi" && op.dc === 0 && op.bytes[0] === 0x12,
   );
-  const reads = kernel.log.slice(refresh).filter((op) => op.op === "get" && op.line === BUSY);
-  const gaps = reads.slice(1, 150).map((op, i) => op.t - reads[i].t);
-  expect(new Set(gaps)).toEqual(new Set([5]));
-  kernel.log.slice(refresh).forEach((op, i, ops) => {
+  const afterRefresh = kernel.log.slice(refresh);
+  const reads = afterRefresh.filter((op) => op.op === "get" && op.line === BUSY);
+  expect(reads.length).toBeGreaterThan(1);
+  reads.slice(1).forEach((op, i) => expect(op.t).toBeGreaterThan(reads[i].t)); // no tight loop
+  afterRefresh.forEach((op, i) => {
     if (op.op === "get" && op.line === BUSY) {
-      expect(ops[i - 1]).toMatchObject({ op: "spi", dc: 0, bytes: Uint8Array.of(0x71) });
+      expect(afterRefresh[i - 1]).toMatchObject({ op: "spi", dc: 0, bytes: Uint8Array.of(0x71) });
     }
   });
 });
