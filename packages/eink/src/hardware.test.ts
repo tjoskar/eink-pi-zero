@@ -352,20 +352,22 @@ test("BUSY is polled every 5 ms, with a status command before each read", async 
   });
 });
 
-test("a panel stuck BUSY fails the render after 30 s and its power still goes off", async () => {
+test("a panel stuck BUSY fails the render after 30 s and its power goes off at once", async () => {
   await init();
   kernel.busyAfter.set(0x12, Infinity);
-  const start = Date.now();
+  kernel.log = [];
   const render = renderToDisplay(WHITE, { fast: true });
   await expect(run(render)).rejects.toThrow(/BUSY after 30 s/);
   const refreshAt = kernel.log.find(
     (op) => op.op === "spi" && op.bytes[0] === 0x12 && op.dc === 0,
   )!.t;
+  // No sleep commands (they would wait for BUSY another 30 s), just power off.
   expect(lineTimes(PWR, 0).at(-1)! - refreshAt).toBeGreaterThanOrEqual(30_000);
+  expect(lineTimes(PWR, 0).at(-1)! - refreshAt).toBeLessThan(31_000);
+  expect(commands(kernel.log).at(-1)).toBe(0x12);
   expect([kernel.levels.get(PWR), kernel.levels.get(RST), kernel.levels.get(DC)]).toEqual([
     0, 0, 0,
   ]);
-  expect(Date.now() - start).toBeLessThan(5 * 60_000);
 
   // The next render starts from scratch and works once the panel answers.
   kernel.busyAfter.clear();

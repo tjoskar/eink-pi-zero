@@ -8,6 +8,7 @@
  * - bulk data goes out in transfers of at most 4096 bytes, with DC set
  *   before each one (Python sends 4-gray planes one byte at a time);
  * - BUSY is polled every 5 ms instead of in a tight loop, with a timeout.
+ *   A panel still BUSY then gets its power cut without the sleep commands.
  */
 import { clock } from "../clock.ts";
 import { LineRequest, LinesBusyError } from "./gpio.ts";
@@ -65,6 +66,7 @@ export class Epd {
 
   /** Power on, reset and send one of the three init sequences. */
   async init(mode: InitMode): Promise<void> {
+    if (this.#spi) throw new Error("panel is already powered on: call sleep() first");
     this.#out.set(PWR, 1);
     this.#spi = new Spi();
     await this.#reset();
@@ -107,7 +109,8 @@ export class Epd {
 
   /**
    * Deep sleep, then SPI closed and RST/DC/PWR low. The lines go low even if
-   * the panel does not answer.
+   * the panel does not answer. After a BUSY timeout the power is already off,
+   * so this does not wait for BUSY a second time.
    */
   async sleep(): Promise<void> {
     try {
@@ -192,12 +195,17 @@ export class Epd {
     this.#spi.transfer(bytes);
   }
 
-  /** Poll BUSY (low = busy) every 5 ms, asking for status (0x71) each time. */
+  /**
+   * Poll BUSY (low = busy) every 5 ms, asking for status (0x71) each time.
+   * On timeout the power is cut: a panel that does not answer could not
+   * acknowledge the sleep commands either.
+   */
   async #waitUntilIdle(): Promise<void> {
     const start = clock.now();
     this.#command(0x71);
     while (this.#busy.get(BUSY) === 0) {
       if (clock.now() - start >= BUSY_TIMEOUT_MS) {
+        this.powerOff();
         throw new Error(`panel still BUSY after ${BUSY_TIMEOUT_MS / 1000} s`);
       }
       await clock.sleep(BUSY_POLL_MS);
