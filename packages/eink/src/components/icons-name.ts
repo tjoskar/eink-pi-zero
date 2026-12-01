@@ -148,7 +148,7 @@ export function getIconChar(name: string): string {
   if (!char) {
     console.warn(
       `[Icon] Unknown icon: "${name}". ` +
-        `Add it to ICON_CODEPOINTS in icons.ts. ` +
+        `Add it to ICON_CODEPOINTS in icons-name.ts. ` +
         `Find codepoints at https://fonts.google.com/icons`,
     );
     return "?";

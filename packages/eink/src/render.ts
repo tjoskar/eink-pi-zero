@@ -278,10 +278,10 @@ async function drawChildren(
  *   return (
  *     <view direction="row" gap={20} padding={20}>
  *       <view flex={1} background="lightGray">
- *         <text font="24px sans-serif">Left Panel</text>
+ *         <text size={24}>Left Panel</text>
  *       </view>
  *       <view flex={2}>
- *         <text font="32px sans-serif">Main Content</text>
+ *         <text size={32} weight="bold">Main Content</text>
  *       </view>
  *     </view>
  *   );

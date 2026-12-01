@@ -173,7 +173,7 @@ export namespace JSX {
      * <text size={32} weight="bold">Title</text>
      *
      * // Custom font family
-     * <text size={16} font="Roboto" color="gray">Subtitle</text>
+     * <text size={16} font="Roboto" color="darkGray">Subtitle</text>
      * ```
      */
     text: TextProps;
