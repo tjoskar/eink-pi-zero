@@ -9,7 +9,7 @@ import { renderApp } from "./app.tsx";
 import { connectMqtt } from "./mqtt.ts";
 import { config } from "./config.ts";
 import {
-  devicesState,
+  deviceCell,
   ENGINE_HEATER_TOPIC,
   STATECHANGE_TOPICS,
   ENGINE_HEATER_REQUEST_TOPIC,
@@ -142,12 +142,7 @@ async function main(): Promise<void> {
       setLed(ENGINE_HEATER_LED_PIN, state).catch((err) =>
         console.error("LED error", err instanceof Error ? err : undefined),
       ),
-    show(shown) {
-      const devices = devicesState.get();
-      const device = devices.get(ENGINE_HEATER_TOPIC);
-      if (device)
-        devicesState.set(new Map(devices).set(ENGINE_HEATER_TOPIC, { ...device, ...shown }));
-    },
+    device: deviceCell(ENGINE_HEATER_TOPIC),
     render: () => requestRender("engine heater"),
   });
 

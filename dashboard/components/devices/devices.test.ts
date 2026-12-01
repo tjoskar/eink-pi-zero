@@ -1,4 +1,5 @@
 import { beforeEach, expect, test, vi } from "vitest";
+import { deviceItems } from "./device.ts";
 
 type Devices = typeof import("./devices.tsx");
 let d: Devices;
@@ -28,7 +29,7 @@ test("six Devices in the order they are shown", () => {
 test("a changed Confirmed state renders, an unchanged one does not", () => {
   expect(d.setConfirmedState(DRYER, true)).toBe(true);
   expect(d.setConfirmedState(DRYER, true)).toBe(false);
-  expect(dryer().on).toBe(true);
+  expect(dryer().confirmed).toBe(true);
 });
 
 test("an unknown Device is ignored", () => {
@@ -85,33 +86,29 @@ test("a Device that turns off drops its End time", () => {
   expect(dryer().endTime).toBeUndefined();
 });
 
-/** The plain texts the Device column shows (icon glyphs left out). */
-function shownTexts(): string[] {
-  const texts: string[] = [];
-  const walk = (node: unknown): void => {
-    if (Array.isArray(node)) return node.forEach(walk);
-    if (typeof node === "string") {
-      if (!/[\ue000-\uf8ff]/.test(node)) texts.push(node);
-      return;
-    }
-    if (!node || typeof node !== "object") return;
-    const { type, props } = node as { type: unknown; props: { children?: unknown } };
-    if (typeof type === "function") return walk(type(props));
-    walk(props.children);
-  };
-  walk(d.DeviceColumn());
-  return texts;
-}
+/** What the Device column shows. */
+const items = () => deviceItems(d.devicesState.get().values());
+const shownEndTimes = () => items().flatMap((item) => item.endTime ?? []);
 
 test("a running Device shows its End time in local time", () => {
   d.setConfirmedState(DRYER, true);
   d.setEndTime(DRYER_END, "2026-03-07T14:50:00Z");
 
-  expect(shownTexts()).toEqual(["15:50"]);
+  expect(shownEndTimes()).toEqual(["15:50"]);
 });
 
 test("a Device that is off shows no End time", () => {
   d.setEndTime(DRYER_END, "2026-03-07T14:50:00Z");
 
-  expect(shownTexts()).toEqual([]);
+  expect(shownEndTimes()).toEqual([]);
+});
+
+test("the engine heater's Pending shows in the column", () => {
+  const heater = d.deviceCell(d.ENGINE_HEATER_TOPIC);
+  heater.set({ ...heater.get(), pending: true });
+
+  expect(items().find((item) => item.label === "Engine Heater")).toMatchObject({
+    on: true,
+    noAnswer: false,
+  });
 });
