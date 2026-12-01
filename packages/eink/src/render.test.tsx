@@ -243,3 +243,21 @@ test("a null component inside a text does not change its width", async () => {
     Buffer.from(expected.getImageData().data),
   );
 });
+
+test("a text without size is as tall as the theme's default font, so the next text starts below it", async () => {
+  const canvas = new Canvas(200, 60, { mode: "mono" });
+  await render(
+    <view direction="column" align="start">
+      <text background="black">First</text>
+      <text>Second</text>
+    </view>,
+    canvas,
+  );
+
+  // Default font size 16 → a 20 px line (16 × 1.2, rounded up): the first
+  // text's black box fills rows 0–19, and the second text is drawn below it.
+  expect(hasInk(canvas, 0, 0, 1, 20)).toBe(true);
+  expect(darkColumns(canvas, 19)[0]).toBe(0);
+  expect(darkColumns(canvas, 20)).toEqual([]);
+  expect(hasInk(canvas, 0, 21, 200, 40)).toBe(true);
+});

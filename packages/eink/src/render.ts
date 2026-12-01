@@ -8,7 +8,7 @@ import type {
   LineChartProps,
   TextProps,
 } from "./runtime/types.ts";
-import { resolveColor, buildFontString, getDefaultFont } from "./theme.ts";
+import { resolveColor, buildFontString, getDefaultFont, getDefaultFontSize } from "./theme.ts";
 import { measureTextWidth, fitText } from "./canvas/measure-text.ts";
 
 /**
@@ -88,6 +88,21 @@ function getTextContent(children: JSXChildren | undefined): string {
 }
 
 /**
+ * The font, family and content of a <text>, with the theme's defaults filled
+ * in. Layout and drawing both use it, so a text is measured with the same
+ * font it is drawn with.
+ */
+function textStyle(props: TextProps) {
+  const size = props.size ?? getDefaultFontSize();
+  return {
+    size,
+    font: buildFontString(size, props.font, props.weight),
+    family: props.font ?? getDefaultFont(),
+    text: getTextContent(props.children),
+  };
+}
+
+/**
  * Convert a JSX element tree to a layout node tree.
  *
  * Layout nodes only contain the style information needed for layout calculation.
@@ -99,25 +114,17 @@ function buildLayoutTree(element: ResolvedElement): LayoutNode {
   const { type, props } = element;
   const childNodes = element.children.map(buildLayoutTree);
 
-  // Calculate automatic height for text elements based on font size
-  // Line height is approximately 1.2x font size
   let height = props.height;
-  if (type === "text" && height === undefined) {
-    const textProps = props as TextProps;
-    if (textProps.size !== undefined) {
-      height = Math.ceil(textProps.size * 1.2);
-    }
-  }
-
-  // Text without an explicit width is as wide as its content
   let measureWidth: (() => number) | undefined;
-  if (type === "text" && props.width === undefined && childNodes.length === 0) {
-    const textProps = props as TextProps;
-    const text = getTextContent(props.children);
-    const font = buildFontString(textProps.size, textProps.font, textProps.weight);
-    const family = textProps.font ?? getDefaultFont();
-    // Rounded up so Yoga's pixel rounding never makes the box narrower than the text
-    measureWidth = () => Math.ceil(measureTextWidth(text, font, family));
+  if (type === "text") {
+    const { size, font, family, text } = textStyle(props);
+    // Without an explicit height, a text is one line tall (about 1.2× the font size)
+    height ??= Math.ceil(size * 1.2);
+    // Without an explicit width, a text is as wide as its content. Rounded up
+    // so Yoga's pixel rounding never makes the box narrower than the text.
+    if (props.width === undefined && childNodes.length === 0) {
+      measureWidth = () => Math.ceil(measureTextWidth(text, font, family));
+    }
   }
 
   return {
@@ -318,18 +325,13 @@ async function drawElement(
     case "text": {
       // Set text styles using theme
       const textProps = props as TextProps;
-      const fontString = buildFontString(textProps.size, textProps.font, textProps.weight);
-      canvas.setFont(fontString);
+      const style = textStyle(textProps);
+      canvas.setFont(style.font);
       canvas.setFillColor(resolveColor(textProps.color ?? "black"));
 
       // Get text content, shortened with "…" if the box is too narrow
       const padding = props.padding ?? 0;
-      const text = fitText(
-        getTextContent(props.children),
-        box.width - 2 * padding,
-        fontString,
-        textProps.font ?? getDefaultFont(),
-      );
+      const text = fitText(style.text, box.width - 2 * padding, style.font, style.family);
 
       // Vertically center text within its box
       canvas.setTextBaseline("middle");

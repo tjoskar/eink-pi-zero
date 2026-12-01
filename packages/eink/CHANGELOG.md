@@ -4,6 +4,10 @@ All notable changes to `@tjoskar/eink` are documented here. The format is based 
 
 ## [Unreleased]
 
+### Fixed
+
+- `<text>` without `size` is now one line tall at the theme's default font size (`defaultFontSize` × 1.2, rounded up), like a `<text>` with `size`. Before, it got height 0, so the next element in a column was drawn on top of it.
+
 ## [1.0.0] - 2026-12-01
 
 First published release. The entries below are changes since the code the PDF book used (tag `book-v2`), for readers coming from there.
