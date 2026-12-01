@@ -8,6 +8,11 @@ All notable changes to `@tjoskar/eink` are documented here. The format is based 
 
 - `<text>` without `size` is now one line tall at the theme's default font size (`defaultFontSize` × 1.2, rounded up), like a `<text>` with `size`. Before, it got height 0, so the next element in a column was drawn on top of it.
 - Drawing state (font, colors, line width, text alignment and baseline) no longer leaks from one element to the next. Before, a `<linechart>`'s axis labels sat higher when no `<text>` had been drawn before it, since `<text>` left the text baseline at `middle`. The labels are now always drawn as they were after a `<text>`, and x-axis labels are centred under their data point (they were offset 10 px to the left). New `Canvas.save()` and `Canvas.restore()`.
+- A `clearDisplay()` that had to wait for the refresh guard is no longer dropped when `renderToDisplay()` is called before it is drawn. Before, the newer frame replaced it and the Clear's promise resolved although the panel was never cleared. Now the Clear is drawn first, then the latest frame, and each promise resolves once its own refresh is done.
+
+### Deprecated
+
+- `RenderOptions.clear`: call `clearDisplay()` before `renderToDisplay()` instead. It still works as before.
 
 ## [1.0.0] - 2026-12-01
 
