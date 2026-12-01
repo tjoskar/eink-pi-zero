@@ -7,13 +7,11 @@
  * its power off. Renders never overlap, and a refresh guard keeps a buggy
  * app from wearing out the panel (see `RefreshLimits`).
  */
-import { writeFile } from "node:fs/promises";
-import { PNG } from "pngjs";
 import { clock } from "./clock.ts";
 import { IS_MOCK } from "./env.ts";
-import { quantizeGray4 } from "./gray4.ts";
 import { Canvas, type RenderMode } from "./canvas/napi-canvas.ts";
 import { HEIGHT, WIDTH } from "./driver/epd.ts";
+import { createMockPanel } from "./driver/mock-panel.ts";
 import type { Frame, Panel } from "./driver/panel.ts";
 
 /** Button press callback type */
@@ -63,7 +61,8 @@ export interface HardwareHandle extends AsyncDisposable {
   cleanup(): Promise<void>;
 }
 
-type PanelApi = Pick<Panel, "render" | "setLed" | "watchButton" | "release">;
+/** What `Hardware` needs from a panel: the real `Panel` or the mock one. */
+export type PanelApi = Pick<Panel, "render" | "setLed" | "watchButton" | "release">;
 
 /** What an app asked for: a canvas as it was at the call, or a Clear. */
 type Request =
@@ -344,55 +343,4 @@ export async function onButtonPress(pin: number, callback: ButtonCallback): Prom
 /** Set the LED on `pin`: on, off, or blink until the next call. */
 export async function setLed(pin: number, state: boolean | "blink"): Promise<void> {
   current().setLed(pin, state);
-}
-
-/** A gray4 frame as the panel shows it: every pixel at its nearest level. */
-function asPanelShows(png: Uint8Array): Uint8Array {
-  const image = PNG.sync.read(Buffer.from(png));
-  quantizeGray4(image.data);
-  return PNG.sync.write(image);
-}
-
-function createMockPanel(): PanelApi {
-  const buttons: (() => void)[] = [];
-  const onKey = (key: string) => {
-    // Ctrl+C: restore the terminal and emit SIGINT locally, so the normal
-    // signal handling runs full cleanup (process.emit, not process.kill(0),
-    // so a parent like tsx --watch is not signalled before cleanup is done).
-    if (key === "\u0003") {
-      if (process.stdin.isTTY) process.stdin.setRawMode(false);
-      process.emit("SIGINT");
-      return;
-    }
-    if (key.toLowerCase() === "b") {
-      console.log("[hardware] Mock button pressed (keyboard 'b')");
-      for (const press of buttons) press();
-    }
-  };
-  if (process.stdin.isTTY) process.stdin.setRawMode(true);
-  process.stdin.setEncoding("utf8");
-  process.stdin.on("data", onKey);
-  process.stdin.resume();
-  console.log("[hardware] Mock mode - press 'b' to simulate a button press");
-
-  return {
-    async render(frame) {
-      const mode = frame.init === "gray4" ? "gray4" : "mono";
-      await writeFile("preview.png", mode === "gray4" ? asPanelShows(frame.png) : frame.png);
-      console.log(`[hardware] Mock render (${mode}): preview.png`);
-    },
-    setLed(pin, state) {
-      console.log(
-        `[hardware] Mock LED pin ${pin}: ${state === "blink" ? "BLINK" : state ? "ON" : "OFF"}`,
-      );
-    },
-    watchButton(_pin, onPress) {
-      buttons.push(onPress);
-    },
-    release() {
-      if (process.stdin.isTTY) process.stdin.setRawMode(false);
-      process.stdin.off("data", onKey);
-      process.stdin.pause();
-    },
-  };
 }
