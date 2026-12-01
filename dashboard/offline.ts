@@ -5,8 +5,9 @@
  *
  * Like a Reading, it never triggers a render: it is worked out when the
  * Dashboard renders, so it appears and clears at the next scheduled render.
+ * The footer (`components/last-update.tsx`) draws it.
  */
-import { Icon, createState } from "@tjoskar/eink";
+import { createState } from "@tjoskar/eink";
 
 /** Home Assistant's birth (`online`) and last-will (`offline`) topic. */
 export const HA_STATUS_TOPIC = "homeassistant/status";
@@ -49,15 +50,4 @@ export function isOffline(now = new Date()): boolean {
   const { brokerLostAt, haOffline } = connectionState.get();
   if (haOffline) return true;
   return brokerLostAt !== undefined && now.getTime() - brokerLostAt.getTime() > BROKER_GRACE_MS;
-}
-
-export function OfflineMark() {
-  return (
-    <view direction="row" gap={2} align="center">
-      <Icon name="cloud_off" size={16} color="black" />
-      <text size={14} color="black">
-        Offline
-      </text>
-    </view>
-  );
 }

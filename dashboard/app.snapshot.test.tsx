@@ -19,7 +19,7 @@ import { fileURLToPath } from "node:url";
 import { assertSnapshot } from "../test/snapshot-utils.ts";
 import { overrideConfig } from "./config.ts";
 import { renderApp } from "./app.tsx";
-import { setConfirmedState, setEndTime } from "./components/devices/devices.tsx";
+import { setConfirmedState, setEndTime } from "./components/devices/devices-data.ts";
 import {
   ATTIC_TOPICS,
   FOOD_CELLAR_TOPICS,
@@ -29,7 +29,7 @@ import {
   readingsState,
   setReading,
 } from "./readings.ts";
-import { setHaStatus } from "./offline.tsx";
+import { setHaStatus } from "./offline.ts";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const SNAPSHOTS_DIR = join(__dirname, "__snapshots__");

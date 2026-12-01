@@ -1,5 +1,5 @@
 import { beforeEach, expect, test } from "vitest";
-import { brokerConnected, brokerLost, isOffline, setHaStatus } from "./offline.tsx";
+import { brokerConnected, brokerLost, isOffline, setHaStatus } from "./offline.ts";
 
 const at = (minutes: number) => new Date(2026, 10, 28, 12, minutes);
 

@@ -6,7 +6,7 @@ import {
 } from "../../__fixtures__/mock-api-responses.ts";
 import { overrideConfig } from "../../config.ts";
 import { OUTDOOR_TEMPERATURE_TOPIC, readingsState, setReading } from "../../readings.ts";
-import { getWeatherDisplayData } from "./weather-api.ts";
+import { getWeatherDisplayData } from "./weather-data.ts";
 
 // The caches live in memory: each test starts empty, and a test can fill them.
 const { cacheFiles, isCache } = vi.hoisted(() => ({

@@ -2,6 +2,14 @@
 
 The author's own home display: weather, device status and household readings on a Waveshare 7.5" V2 panel driven by a Raspberry Pi Zero 2 W. It is a real consumer of the Framework, not teaching material; build your own rather than copying it as-is.
 
+## Code layout
+
+Each section of the screen is `components/<section>/`: `<section>.tsx` is its view and the only file with JSX, and `<section>-data.ts` gets its data (from an API, Readings or the clock) and turns it into what the view shows. Other modules there are helpers named after what they hold (`smhi.ts`, `solar.ts`, `device.ts`); a section with nothing but a view is a single `components/<section>.tsx`. State fed by MQTT that the sections read (`readings.ts`, `offline.ts`) and shared helpers (`format.ts`, `cached-json.ts`) sit at the root next to `main.ts`.
+
+## Settings
+
+Settings are environment variables, listed in `.env.example`: `pnpm dev` and `pnpm render-once` read the repo's `.env` (shared with the examples), and `pnpm pi:deploy` copies `dashboard/.env.pi` to the Pi as `.env`. The Dashboard exits at start with a list of the required ones that are missing.
+
 ## Rendering
 
 Every frame is a 4-gray full refresh (`gray4` render mode), about 4 s, also the Pending render after a button press. Before the first render after start, and the first render each day from 05:00, the panel gets a Clear (a white mono full refresh) to wipe the ghosting 4-gray refreshes leave. At start the Dashboard connects to the broker before the first render and waits for its retained messages (at most 5 s), so with the broker up a start gives exactly the Clear and one frame; messages received before the first render never trigger another. Retained messages that arrive after the wait (broker slow or down) trigger a render as usual. Scheduled renders pause 00:00–05:00. `RENDER_ONCE=1` never connects to the broker and costs two refreshes: the Clear and the frame.
@@ -51,4 +59,4 @@ sudo loginctl enable-linger "$USER"
 sudo reboot
 ```
 
-Settings go in `dashboard/.env.pi` on your computer (copy `.env.example`). Logs: `journalctl --user-unit eink-dashboard -f`.
+Settings go in `dashboard/.env.pi` on your computer (see Settings). Logs: `journalctl --user-unit eink-dashboard -f`.

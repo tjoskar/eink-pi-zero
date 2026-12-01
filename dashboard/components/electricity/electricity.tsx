@@ -6,7 +6,7 @@
  */
 
 import { LineChart } from "@tjoskar/eink";
-import { getElectricityData, type ElectricityData } from "./electricity-api.ts";
+import { getElectricityData, type ElectricityData } from "./electricity-data.ts";
 
 function ConsumptionBar({
   value,

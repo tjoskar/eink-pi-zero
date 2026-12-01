@@ -2,7 +2,7 @@
  * MQTT debug client: prints every message on a topic filter.
  *
  * Usage (uses the same MQTT_* variables as the Dashboard):
- *   node --env-file=.env scripts/mqtt-debug.ts [filter] [--retained]
+ *   pnpm --filter dashboard mqtt-debug [filter] [--retained]   (reads the repo's .env)
  *
  *   filter      Topic filter, default `controlpanel/#`.
  *   --retained  Print what the broker holds retained, then exit once no new

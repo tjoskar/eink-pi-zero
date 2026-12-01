@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi 
 import { setRequest, type RequestFn } from "@tjoskar/eink";
 import { MOCK_TIBBER_RESPONSE } from "../../__fixtures__/mock-api-responses.ts";
 import { overrideConfig } from "../../config.ts";
-import { getElectricityData, isPriceCacheFresh, processResponse } from "./electricity-api.ts";
+import { getElectricityData, isPriceCacheFresh, processResponse } from "./electricity-data.ts";
 
 // The cache lives in memory: each test starts empty, and a test can fill it.
 const { cacheFiles, isCache } = vi.hoisted(() => ({

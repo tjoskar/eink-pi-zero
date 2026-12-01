@@ -6,7 +6,11 @@
  */
 
 import { Icon } from "@tjoskar/eink";
-import { getWeatherDisplayData, type WeatherDisplayData, type ForecastDay } from "./weather-api.ts";
+import {
+  getWeatherDisplayData,
+  type WeatherDisplayData,
+  type ForecastDay,
+} from "./weather-data.ts";
 
 const DETAIL_ICONS = {
   wind: "air",

@@ -7,7 +7,7 @@
  */
 import { renderApp } from "./app.tsx";
 import { connectMqtt } from "./mqtt.ts";
-import { config } from "./config.ts";
+import { config, missingConfig } from "./config.ts";
 import {
   deviceCell,
   ENGINE_HEATER_TOPIC,
@@ -16,10 +16,10 @@ import {
   END_TIME_TOPICS,
   setEndTime,
   setConfirmedState,
-} from "./components/devices/devices.tsx";
+} from "./components/devices/devices-data.ts";
 import { createEngineHeater } from "./components/devices/engine-heater.ts";
 import { READING_TOPICS, setReading } from "./readings.ts";
-import { HA_STATUS_TOPIC, brokerConnected, brokerLost, setHaStatus } from "./offline.tsx";
+import { HA_STATUS_TOPIC, brokerConnected, brokerLost, setHaStatus } from "./offline.ts";
 import { NIGHT_END_HOUR, clearDue, isNight } from "./nightly-clear.ts";
 import { parseMessage } from "./messages.ts";
 import { coalesce } from "./coalesce.ts";
@@ -111,6 +111,15 @@ function requestRender(reason: string): void {
 }
 
 async function main(): Promise<void> {
+  const missing = missingConfig();
+  if (missing.length > 0) {
+    console.error(
+      `Missing settings: ${missing.join(", ")}. Add them to the .env file (see "Settings" in dashboard/README.md).`,
+    );
+    process.exitCode = 1;
+    return;
+  }
+
   await using _hardware = await initHardware();
 
   if (config.renderOnce) {

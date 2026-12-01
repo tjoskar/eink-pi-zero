@@ -5,7 +5,7 @@
  * Like a Reading, it never triggers a render; it shows at the next scheduled one.
  */
 import { Icon } from "@tjoskar/eink";
-import { getWeatherWarning, type WeatherWarning as Warning } from "./warnings.ts";
+import { getWeatherWarning, type WeatherWarning as Warning } from "./weather-warning-data.ts";
 
 /** The centre column (436 px) less the icon and gap; longer text ends in "…". */
 const TEXT_WIDTH = 390;

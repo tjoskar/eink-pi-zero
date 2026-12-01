@@ -15,6 +15,7 @@
 import { createCache } from "@tjoskar/eink";
 import { cachedJson } from "../../cached-json.ts";
 import { config } from "../../config.ts";
+import { formatTime } from "../../format.ts";
 
 type Position = number[]; // [lon, lat]
 type Geometry =
@@ -143,12 +144,10 @@ function applying(response: SmhiWarningsResponse, now: Date): Applying[] {
   return result;
 }
 
-const fmtTime = (d: Date) => d.toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" });
-
 /** "14:00" today, otherwise "sön 14:00". */
 function fmtWhen(d: Date, now: Date): string {
-  if (d.toDateString() === now.toDateString()) return fmtTime(d);
-  return `${d.toLocaleDateString("sv-SE", { weekday: "short" })} ${fmtTime(d)}`;
+  if (d.toDateString() === now.toDateString()) return formatTime(d);
+  return `${d.toLocaleDateString("sv-SE", { weekday: "short" })} ${formatTime(d)}`;
 }
 
 /**

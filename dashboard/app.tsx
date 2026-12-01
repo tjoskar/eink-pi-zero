@@ -13,7 +13,7 @@
 import { Canvas, render } from "@tjoskar/eink";
 import { DeviceColumn } from "./components/devices/devices.tsx";
 import { WeatherSection } from "./components/weather/weather.tsx";
-import { WeatherWarningSection } from "./components/weather/weather-warning.tsx";
+import { WeatherWarningSection } from "./components/weather-warning/weather-warning.tsx";
 import { ElectricitySection } from "./components/electricity/electricity.tsx";
 import { ClimateSection } from "./components/climate/climate.tsx";
 import { GarbageSection } from "./components/garbage/garbage.tsx";

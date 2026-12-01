@@ -1,14 +1,14 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import { deviceItems } from "./device.ts";
 
-type Devices = typeof import("./devices.tsx");
+type Devices = typeof import("./devices-data.ts");
 let d: Devices;
 
 // A fresh module per test: the Devices live in module state.
 beforeEach(async () => {
   vi.resetModules();
   vi.spyOn(console, "log").mockImplementation(() => {});
-  d = await import("./devices.tsx");
+  d = await import("./devices-data.ts");
 });
 
 const DRYER = "controlpanel/statechange/dryer";

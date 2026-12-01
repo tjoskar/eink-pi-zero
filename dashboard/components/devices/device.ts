@@ -3,6 +3,7 @@
  * End time in one value, changed only by the pure functions below. Each
  * returns a new Device; the caller stores it and decides whether to render.
  */
+import { formatTime } from "../../format.ts";
 
 export interface Device {
   label: string;
@@ -88,9 +89,6 @@ export interface DeviceItem {
   /** The End time as `HH:MM` local time, when it shows. */
   endTime?: string;
 }
-
-const formatTime = (d: Date) =>
-  d.toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" });
 
 /** The Device column's content, in order. */
 export function deviceItems(devices: Iterable<Device>): DeviceItem[] {

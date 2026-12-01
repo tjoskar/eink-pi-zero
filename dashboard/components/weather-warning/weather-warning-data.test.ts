@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi 
 import { setRequest, type RequestFn } from "@tjoskar/eink";
 import { MOCK_SMHI_WARNINGS, warningsOverTheHouse } from "../../__fixtures__/smhi-warnings.ts";
 import { overrideConfig } from "../../config.ts";
-import { getWeatherWarning } from "./warnings.ts";
+import { getWeatherWarning } from "./weather-warning-data.ts";
 
 // The cache lives in memory: each test starts empty, and a test can fill it.
 const { cacheFiles, isCache } = vi.hoisted(() => ({
