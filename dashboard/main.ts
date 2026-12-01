@@ -14,15 +14,17 @@ import {
   STATECHANGE_TOPICS,
   ENGINE_HEATER_REQUEST_TOPIC,
   END_TIME_TOPICS,
-  isEndTimeTopic,
   setEndTime,
   setConfirmedState,
 } from "./components/devices/devices.tsx";
 import { createEngineHeater } from "./components/devices/engine-heater.ts";
-import { READING_TOPICS, isReadingTopic, setReading } from "./readings.ts";
+import { READING_TOPICS, setReading } from "./readings.ts";
 import { HA_STATUS_TOPIC, brokerConnected, brokerLost, setHaStatus } from "./offline.tsx";
-import { CLEAR_FROM_HOUR, clearDue } from "./nightly-clear.ts";
+import { NIGHT_END_HOUR, clearDue, isNight } from "./nightly-clear.ts";
+import { parseMessage } from "./messages.ts";
+import { coalesce } from "./coalesce.ts";
 import {
+  type Canvas,
   clearDisplay,
   setTheme,
   EINK_BW_THEME,
@@ -53,54 +55,59 @@ const REFRESH_INTERVAL_MS = 3_600_000;
  */
 const STARTUP_MQTT_WAIT_MS = 5_000;
 
-let isUpdating = false;
-let renderQueued = false;
 let lastClear: Date | null = null;
 
 /**
- * The Clear: a white mono full refresh, the same bytes as the driver's
- * `Epd.clear()`. Marked done before it runs, so a failing panel gets at most
- * one try a day, and the frame after it is drawn either way.
+ * Start the Clear (a white mono full refresh) if it is due. The Framework
+ * draws a waiting Clear before any frame, so the caller need not wait for it.
+ * Marked done before it runs, so a failing panel gets at most one try a day,
+ * and the frame after it is drawn either way.
  */
-async function clearPanel(): Promise<void> {
-  lastClear = new Date();
-  try {
-    await clearDisplay();
-    console.log("Panel cleared (mono)");
-  } catch (error) {
-    console.error("Clear failed", error instanceof Error ? error : undefined);
-  }
+function clearIfDue(now = new Date()): void {
+  if (!clearDue(now, lastClear)) return;
+  lastClear = now;
+  clearDisplay().then(
+    () => console.log("Panel cleared (mono)"),
+    (error) => console.error("Clear failed", error instanceof Error ? error : undefined),
+  );
+}
+
+/** Build a frame: the Clear if due, then the dashboard, fetching its data. */
+async function buildFrame(): Promise<Canvas> {
+  clearIfDue();
+  return renderApp();
+}
+
+/** Hand a frame to the Framework; resolves once drawn. Never rejects. */
+function showFrame(canvas: Canvas): Promise<void> {
+  return renderToDisplay(canvas).then(
+    () => console.log("Display updated"),
+    (error) => console.error("Failed to draw frame", error instanceof Error ? error : undefined),
+  );
 }
 
 /**
- * Render the dashboard to the panel, every frame a 4-gray full refresh. A
- * call during a render queues one more render afterwards (calls coalesce), so
- * state changed mid-render still shows. Renders run one at a time from here,
- * so a frame never replaces a Clear waiting for the refresh guard.
+ * Builds run one at a time; a request during a build builds once more after
+ * it. The Framework already draws only the latest frame handed to it, but a
+ * build takes a while (fetching data), and two overlapping builds could finish
+ * out of order: a frame built from older state would be handed over last and
+ * replace the newer one (say the Pending after a button press). One build at
+ * a time, the frame handed over last is always the newest. A build does not
+ * wait for the draw, so a request during a draw builds at once and its frame
+ * replaces any frame still waiting.
  */
-async function updateDisplay(): Promise<void> {
-  if (isUpdating) {
-    console.log("Render in progress — queueing another");
-    renderQueued = true;
-    return;
-  }
-
-  isUpdating = true;
+const renderLatest = coalesce(async () => {
   try {
-    do {
-      renderQueued = false;
-      try {
-        if (clearDue(new Date(), lastClear)) await clearPanel();
-        const canvas = await renderApp();
-        await renderToDisplay(canvas);
-        console.log("Display updated");
-      } catch (error) {
-        console.error("Failed to update display", error instanceof Error ? error : undefined);
-      }
-    } while (renderQueued);
-  } finally {
-    isUpdating = false;
+    void showFrame(await buildFrame());
+  } catch (error) {
+    console.error("Failed to build frame", error instanceof Error ? error : undefined);
   }
+});
+
+/** Render the dashboard, every frame a 4-gray full refresh. */
+function requestRender(reason: string): void {
+  console.log(`Render requested: ${reason}`);
+  renderLatest();
 }
 
 async function main(): Promise<void> {
@@ -108,16 +115,20 @@ async function main(): Promise<void> {
 
   if (config.renderOnce) {
     console.log("Rendering dashboard once...");
-    await updateDisplay();
+    try {
+      await showFrame(await buildFrame());
+    } catch (error) {
+      console.error("Failed to build frame", error instanceof Error ? error : undefined);
+    }
     console.log("Render-once mode — exiting.");
     return;
   }
 
-  // Until the first render starts, messages only update state (and the
-  // engine-heater LED), never trigger a render: the retained Confirmed states
-  // and End times arrive at connect and belong in the first frame, not in a
-  // second one right after it.
-  let started = false;
+  // Set when the first render is requested. Until then, messages only update
+  // state (and the engine-heater LED), never request a render: the retained
+  // Confirmed states and End times arrive at connect and belong in the first
+  // frame, not in a second one right after it.
+  let firstRenderRequested = false;
 
   // Declared before `mqtt` so it is disposed after it: no Confirmed state can
   // reach a disposed heater. It only publishes on a button press, and the
@@ -137,47 +148,40 @@ async function main(): Promise<void> {
       if (device)
         devicesState.set(new Map(devices).set(ENGINE_HEATER_TOPIC, { ...device, ...shown }));
     },
-    render: () =>
-      updateDisplay().catch((err) =>
-        console.error("Render error", err instanceof Error ? err : undefined),
-      ),
+    render: () => requestRender("engine heater"),
   });
 
   await using mqtt = connectMqtt({
     topics: [STATECHANGE_TOPICS, END_TIME_TOPICS, READING_TOPICS, HA_STATUS_TOPIC],
-    onMessage: (topic, payload) => handleMessage(topic, payload) && started,
-    onUpdate: () =>
-      updateDisplay().catch((err) =>
-        console.error("Render error", err instanceof Error ? err : undefined),
-      ),
+    onMessage(topic, payload) {
+      const changed = handleMessage(topic, payload);
+      return changed && firstRenderRequested;
+    },
+    onUpdate: () => requestRender("MQTT"),
     onConnectionChange: (connected) => (connected ? brokerConnected() : brokerLost()),
   });
 
-  /** Store a message; returns true if it should trigger a render. */
+  /** Store a message; returns true if what it changed should be rendered. */
   function handleMessage(topic: string, payload: string): boolean {
-    // A Reading and the Offline mark show at the next scheduled render,
-    // never trigger one.
-    if (isReadingTopic(topic)) {
-      setReading(topic, payload);
-      return false;
+    const message = parseMessage(topic, payload);
+    if (!message) return false;
+    switch (message.kind) {
+      // A Reading and the Offline mark show at the next scheduled render,
+      // never trigger one.
+      case "reading":
+        setReading(message.topic, message.payload);
+        return false;
+      case "haStatus":
+        console.log(`Home Assistant status: ${message.payload}`);
+        setHaStatus(message.payload);
+        return false;
+      case "endTime":
+        return setEndTime(message.topic, message.payload);
+      case "engineHeaterConfirmed":
+        console.log(`Engine Heater Confirmed state: ${message.on ? "ON" : "OFF"}`);
+        return heater.confirmed(message.on);
     }
-    if (topic === HA_STATUS_TOPIC) {
-      console.log(`Home Assistant status: ${payload}`);
-      setHaStatus(payload);
-      return false;
-    }
-    if (isEndTimeTopic(topic)) return setEndTime(topic, payload);
-
-    const value = payload.toLowerCase();
-    if (value !== "on" && value !== "off") return false;
-    const on = value === "on";
-
-    if (topic === ENGINE_HEATER_TOPIC) {
-      console.log(`Engine Heater Confirmed state: ${on ? "ON" : "OFF"}`);
-      return heater.confirmed(on);
-    }
-
-    return setConfirmedState(topic, on);
+    return setConfirmedState(message.topic, message.on);
   }
 
   const timedOut = await Promise.race([
@@ -186,22 +190,17 @@ async function main(): Promise<void> {
   ]);
   if (timedOut) console.log("MQTT not ready — rendering without retained state");
 
-  console.log("Rendering initial dashboard...");
-  started = true;
-  await updateDisplay();
+  firstRenderRequested = true;
+  requestRender("start");
 
   await onButtonPress(ENGINE_HEATER_BUTTON_PIN, () => heater.press());
 
   using _refresh = setInterval(() => {
-    const hour = new Date().getHours();
-    if (hour < CLEAR_FROM_HOUR) {
-      console.log("Skipping refresh — nighttime (00:00-05:00)");
+    if (isNight(new Date())) {
+      console.log(`Skipping refresh — night (until ${NIGHT_END_HOUR}:00)`);
       return;
     }
-    console.log("Periodic refresh triggered");
-    updateDisplay().catch((err) =>
-      console.error("Periodic refresh error", err instanceof Error ? err : undefined),
-    );
+    requestRender("hourly refresh");
   }, REFRESH_INTERVAL_MS);
 
   await Promise.race([once(process, "SIGINT"), once(process, "SIGTERM"), once(process, "SIGHUP")]);

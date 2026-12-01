@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { clearDue } from "./nightly-clear.ts";
+import { clearDue, isNight } from "./nightly-clear.ts";
 
 const at = (day: number, hour: number, minute = 0) => new Date(2026, 10, day, hour, minute);
 
@@ -21,4 +21,11 @@ test("then the first render each day from 05:00 clears, and only that one", () =
 test("started at night, the morning does not clear again the same day", () => {
   expect(clearDue(at(30, 6), at(30, 2))).toBe(false);
   expect(clearDue(at(1, 5), at(30, 2))).toBe(true);
+});
+
+test("the night pause runs from midnight until 05:00", () => {
+  expect(isNight(at(30, 0))).toBe(true);
+  expect(isNight(at(30, 4, 59))).toBe(true);
+  expect(isNight(at(30, 5))).toBe(false);
+  expect(isNight(at(30, 23, 59))).toBe(false);
 });

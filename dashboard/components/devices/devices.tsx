@@ -66,6 +66,14 @@ export function setConfirmedState(topic: string, on: boolean): boolean {
   return true;
 }
 
+/**
+ * A topic under `controlpanel/statechange/`. The engine heater's Request
+ * topic lies there too, so callers must tell it apart.
+ */
+export function isStatechangeTopic(topic: string): boolean {
+  return topic.startsWith(STATECHANGE_PREFIX);
+}
+
 export function isEndTimeTopic(topic: string): boolean {
   return topic.startsWith(END_TIME_PREFIX);
 }
