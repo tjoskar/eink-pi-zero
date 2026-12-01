@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi 
 import { setRequest, type RequestFn } from "@tjoskar/eink";
 import { MOCK_TIBBER_RESPONSE } from "../../__fixtures__/mock-api-responses.ts";
 import { overrideConfig } from "../../config.ts";
-import { getElectricityData, processResponse } from "./electricity-api.ts";
+import { getElectricityData, isPriceCacheFresh, processResponse } from "./electricity-api.ts";
 
 // The cache lives in memory: each test starts empty, and a test can fill it.
 const { cacheFiles, isCache } = vi.hoisted(() => ({
@@ -53,11 +53,11 @@ describe("processResponse", () => {
     expect(processResponse(MOCK_TIBBER_RESPONSE, dayAfter)?.highlightIndex).toBe(-1);
   });
 
-  test("no current hour: no label and price 0", () => {
+  test("no current hour: no label and no price", () => {
     const data = processResponse(MOCK_TIBBER_RESPONSE, new Date(2026, 2, 1).getTime());
     expect(data?.highlightIndex).toBe(-1);
     expect(data?.levelLabel).toBe("");
-    expect(data?.currentPrice).toBe(0);
+    expect(data?.currentPrice).toBeNull();
   });
 
   test("a day missing either value is dropped from both, so costs stay under their bars", () => {
@@ -76,6 +76,42 @@ describe("processResponse", () => {
 
   test("no homes: null", () => {
     expect(processResponse({ data: { viewer: { homes: [] } } })).toBeNull();
+  });
+});
+
+/** Cached at `cachedAt`, checked at `now`. */
+const fresh = (data: typeof MOCK_TIBBER_RESPONSE, cachedAt: Date, now: Date) =>
+  isPriceCacheFresh({ timestamp: cachedAt.getTime() / 1000, data }, now);
+
+describe("isPriceCacheFresh", () => {
+  const withoutTomorrow = structuredClone(MOCK_TIBBER_RESPONSE);
+  withoutTomorrow.data.viewer.homes[0].currentSubscription.priceInfo.tomorrow = [];
+
+  test("today's prices with tomorrow's: fresh for the rest of the day", () => {
+    expect(fresh(MOCK_TIBBER_RESPONSE, at(14), at(23, 59))).toBe(true);
+  });
+
+  test("after midnight: stale, though less than a day old", () => {
+    expect(fresh(MOCK_TIBBER_RESPONSE, at(16), new Date(2026, 2, 8, 0, 5))).toBe(false);
+  });
+
+  test("morning without tomorrow's prices: fresh", () => {
+    expect(fresh(withoutTomorrow, at(6), at(12, 59))).toBe(true);
+  });
+
+  test("afternoon without tomorrow's prices: stale after 5 minutes", () => {
+    expect(fresh(withoutTomorrow, at(10), at(13))).toBe(false);
+    expect(fresh(withoutTomorrow, at(16), at(16, 4))).toBe(true);
+    expect(fresh(withoutTomorrow, at(16), at(16, 6))).toBe(false);
+  });
+
+  test("compares calendar days, so a 23-hour DST day works", () => {
+    // Sweden moves to summer time on 2026-03-29: that day is 23 hours long.
+    const day = structuredClone(MOCK_TIBBER_RESPONSE);
+    const priceInfo = day.data.viewer.homes[0].currentSubscription.priceInfo;
+    priceInfo.today[0].startsAt = new Date(2026, 2, 29).toISOString();
+    expect(fresh(day, new Date(2026, 2, 29, 0, 30), new Date(2026, 2, 29, 23, 30))).toBe(true);
+    expect(fresh(day, new Date(2026, 2, 29, 0, 30), new Date(2026, 2, 30, 0, 10))).toBe(false);
   });
 });
 
@@ -122,6 +158,13 @@ describe("getElectricityData", () => {
     expect((await getElectricityData())?.highlightIndex).toBe(10);
     expect((await getElectricityData())?.highlightIndex).toBe(10);
     expect(requests).toBe(1);
+  });
+
+  test("refetches after midnight", async () => {
+    await getElectricityData();
+    vi.setSystemTime(new Date(2026, 2, 8, 0, 30));
+    await getElectricityData();
+    expect(requests).toBe(2);
   });
 
   test("a GraphQL error keeps the last good cache, however old", async () => {

@@ -3,8 +3,11 @@ import { cachedJson } from "../../cached-json.ts";
 import { config } from "../../config.ts";
 
 const TIBBER_API_URL = "https://api.tibber.com/v1-beta/gql";
-const SHORT_WINDOW_TTL = 300; // 5 minutes (seconds)
 const MAX_AGE = 86400; // 24 hours (seconds)
+/** Tibber usually publishes tomorrow's prices between 13:00 and 15:00. */
+const TOMORROW_PUBLISHED_HOUR = 13;
+/** While waiting for tomorrow's prices, ask Tibber at most this often. */
+const WAITING_TTL = 300; // 5 minutes (seconds)
 
 const TIBBER_QUERY = `{
   viewer {
@@ -45,7 +48,8 @@ export interface ElectricityData {
   prices: number[];
   highlightIndex: number;
   levelLabel: string;
-  currentPrice: number;
+  /** Öre/kWh for the current hour, or null when no price covers now. */
+  currentPrice: number | null;
   consumption: number[];
   consumptionCosts: number[];
 }
@@ -79,15 +83,37 @@ interface TibberResponse {
   };
 }
 
+const sameDay = (a: Date, b: Date) =>
+  a.getFullYear() === b.getFullYear() &&
+  a.getMonth() === b.getMonth() &&
+  a.getDate() === b.getDate();
+
+/**
+ * Whether cached prices can be shown without asking Tibber. Stale when they
+ * are not today's (after midnight, yesterday's "today" is useless), and in
+ * the afternoon until tomorrow's prices are in, re-checked every 5 minutes.
+ * `timestamp` is when they were cached, in seconds.
+ */
+export function isPriceCacheFresh(
+  { timestamp, data }: { timestamp: number; data: TibberResponse },
+  now: Date,
+): boolean {
+  const age = now.getTime() / 1000 - timestamp;
+  if (age > MAX_AGE) return false;
+
+  const priceInfo = data.data?.viewer?.homes?.[0]?.currentSubscription?.priceInfo;
+  const firstToday = priceInfo?.today?.[0];
+  if (!firstToday || !sameDay(new Date(firstToday.startsAt), now)) return false;
+
+  const waitingForTomorrow =
+    !priceInfo?.tomorrow?.length && now.getHours() >= TOMORROW_PUBLISHED_HOUR;
+  return waitingForTomorrow ? age < WAITING_TTL : true;
+}
+
 const cache = createCache<TibberResponse>({
   file: "electricity_cache.json",
   label: "Electricity",
-  isFresh({ timestamp }) {
-    const age = Date.now() / 1000 - timestamp;
-    if (age > MAX_AGE) return false;
-    const h = new Date().getHours();
-    return h >= 13 && h < 15 ? age < SHORT_WINDOW_TTL : true;
-  },
+  isFresh: (entry) => isPriceCacheFresh(entry, new Date()),
 });
 
 /**
@@ -140,9 +166,7 @@ export function processResponse(data: TibberResponse, now = Date.now()): Electri
       levelLabel = LEVEL_LABEL_SV[level] ?? level;
     }
 
-    // Current price
-    const currentPrice =
-      highlightIndex >= 0 && highlightIndex < prices.length ? prices[highlightIndex] : 0;
+    const currentPrice = highlightIndex >= 0 ? prices[highlightIndex] : null;
 
     // Consumption nodes
     const nodes = homes[0].consumption?.nodes ?? [];
