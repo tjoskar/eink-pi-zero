@@ -107,6 +107,26 @@ export interface LayoutStyle {
   justify?: "start" | "center" | "end" | "between";
 }
 
+/** Every key of `LayoutStyle`; the props an element passes on to layout. */
+export const LAYOUT_KEYS = Object.keys({
+  width: true,
+  height: true,
+  minWidth: true,
+  maxWidth: true,
+  minHeight: true,
+  maxHeight: true,
+  padding: true,
+  gap: true,
+  flex: true,
+  flexGrow: true,
+  flexShrink: true,
+  flexWrap: true,
+  direction: true,
+  align: true,
+  alignSelf: true,
+  justify: true,
+} satisfies Record<keyof LayoutStyle, true>) as (keyof LayoutStyle)[];
+
 /**
  * A node in the layout tree.
  * Contains style information and child nodes.
@@ -128,21 +148,4 @@ export interface LayoutNode {
 export interface LayoutResult {
   box: LayoutBox;
   children: LayoutResult[];
-}
-
-/**
- * Interface for layout engines.
- *
- * Implement this interface to create a custom layout engine.
- * The engine takes a tree of LayoutNodes and computes their positions.
- */
-export interface LayoutEngine {
-  /**
-   * Calculate layout for a node tree within a container.
-   *
-   * @param node - The root node to lay out
-   * @param container - The bounding box to lay out within
-   * @returns Computed layout with positions for all nodes
-   */
-  calculate(node: LayoutNode, container: LayoutBox): LayoutResult;
 }

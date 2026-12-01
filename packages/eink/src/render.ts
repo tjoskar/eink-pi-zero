@@ -1,6 +1,12 @@
 import type { Canvas } from "./canvas/napi-canvas.ts";
-import type { LayoutNode, LayoutResult, LayoutBox } from "./layout/types.ts";
-import { getLayoutEngine } from "./layout/mod.ts";
+import {
+  calculateLayout,
+  LAYOUT_KEYS,
+  type LayoutBox,
+  type LayoutNode,
+  type LayoutResult,
+  type LayoutStyle,
+} from "./layout/mod.ts";
 import type {
   ImageProps,
   JSXElement,
@@ -131,26 +137,10 @@ function buildLayoutTree(element: ResolvedElement): LayoutNode {
     }
   }
 
+  const style = Object.fromEntries(LAYOUT_KEYS.map((key) => [key, props[key]])) as LayoutStyle;
   return {
     measureWidth,
-    style: {
-      width: props.width,
-      height,
-      minWidth: props.minWidth,
-      maxWidth: props.maxWidth,
-      minHeight: props.minHeight,
-      maxHeight: props.maxHeight,
-      padding: props.padding,
-      gap: props.gap,
-      flex: props.flex,
-      flexGrow: props.flexGrow,
-      flexShrink: props.flexShrink,
-      flexWrap: props.flexWrap,
-      direction: props.direction,
-      align: props.align,
-      alignSelf: props.alignSelf,
-      justify: props.justify,
-    },
+    style: { ...style, height },
     children: childNodes,
   };
 }
@@ -318,14 +308,13 @@ export async function render(
 
   // Phase 2: Build layout tree and calculate positions
   const layoutTree = buildLayoutTree(resolved);
-  const engine = getLayoutEngine();
   const container: LayoutBox = {
     x: 0,
     y: 0,
     width: canvas.width,
     height: canvas.height,
   };
-  const layout = engine.calculate(layoutTree, container);
+  const layout = calculateLayout(layoutTree, container);
 
   // Phase 3: Draw to canvas
   await drawElement(resolved, layout, canvas);
