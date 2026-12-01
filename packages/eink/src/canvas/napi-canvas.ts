@@ -258,6 +258,21 @@ export class Canvas {
   }
 
   /**
+   * Save the drawing state (font, colors, line width, text alignment and
+   * baseline) on a stack. `restore()` brings it back.
+   */
+  save(): void {
+    this.ctx.save();
+  }
+
+  /**
+   * Restore the drawing state saved by the matching `save()`.
+   */
+  restore(): void {
+    this.ctx.restore();
+  }
+
+  /**
    * Fill the current path.
    */
   fill(): void {

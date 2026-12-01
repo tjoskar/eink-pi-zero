@@ -196,23 +196,28 @@ function drawLineChart(props: LineChartProps, box: LayoutBox, canvas: Canvas): v
     return chartY + chartHeight - ((value - minValue) / valueRange) * chartHeight;
   };
 
-  // Draw Y-axis labels
+  // Draw Y-axis labels, left-aligned in the label column. Each label is
+  // centred 4 px below its value, so the top label stays (almost) inside the box.
   if (yLabelCount && yLabelCount > 0) {
     canvas.setFont(labelFont);
     canvas.setFillColor(resolveColor("darkGray"));
+    canvas.setTextAlign("left");
+    canvas.setTextBaseline("middle");
 
     for (let i = 0; i < yLabelCount; i++) {
       const value = minValue + (valueRange * i) / (yLabelCount - 1);
       const y = valueToY(value);
       const label = Number.isInteger(value) ? String(value) : value.toFixed(1);
-      canvas.fillText(label, box.x, y + 4); // +4 for vertical centering
+      canvas.fillText(label, box.x, y + 4);
     }
   }
 
-  // Draw X-axis labels
+  // Draw X-axis labels, centred under their data point in the label row
   if (xLabels || xLabelCount) {
     canvas.setFont(labelFont);
     canvas.setFillColor(resolveColor("darkGray"));
+    canvas.setTextAlign("center");
+    canvas.setTextBaseline("middle");
 
     const labelsToShow = xLabels || [];
     const count = xLabels ? xLabels.length : xLabelCount!;
@@ -224,8 +229,7 @@ function drawLineChart(props: LineChartProps, box: LayoutBox, canvas: Canvas): v
       const x = indexToX(dataIndex);
       const label = xLabels ? labelsToShow[i] : String(dataIndex);
 
-      // Center the label under the data point
-      canvas.fillText(label, x - 10, box.y + box.height - 4);
+      canvas.fillText(label, x, chartY + chartHeight + xLabelHeight / 2);
     }
   }
 
@@ -299,6 +303,21 @@ async function drawElement(
   layout: LayoutResult,
   canvas: Canvas,
 ): Promise<void> {
+  // Each element sets the font, colors and text alignment it needs; restoring
+  // afterwards keeps them from leaking into the elements drawn after it.
+  canvas.save();
+  try {
+    await drawElementContent(element, layout, canvas);
+  } finally {
+    canvas.restore();
+  }
+}
+
+async function drawElementContent(
+  element: ResolvedElement,
+  layout: LayoutResult,
+  canvas: Canvas,
+): Promise<void> {
   const { type, props } = element;
   const { box } = layout;
 
@@ -348,7 +367,6 @@ async function drawElement(
         textX = box.x + padding;
       }
       canvas.fillText(text, textX, box.y + box.height / 2);
-      canvas.setTextAlign("left");
       break;
     }
 

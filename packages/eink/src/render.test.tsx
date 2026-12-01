@@ -27,6 +27,16 @@ function hasInk(canvas: Canvas, x0: number, y0: number, x1: number, y1: number):
   return false;
 }
 
+/** The canvas's pixels from column x0 to the right edge, row by row. */
+function pixelsFrom(canvas: Canvas, x0: number): Buffer {
+  const { data, width, height } = canvas.getImageData();
+  const rows: Buffer[] = [];
+  for (let y = 0; y < height; y++) {
+    rows.push(Buffer.from(data.subarray((y * width + x0) * 4, (y + 1) * width * 4)));
+  }
+  return Buffer.concat(rows);
+}
+
 test("a text that is not the last child in a row gets the width of its text", async () => {
   const canvas = new Canvas(400, 40, { mode: "mono" });
   await render(
@@ -260,4 +270,34 @@ test("a text without size is as tall as the theme's default font, so the next te
   expect(darkColumns(canvas, 19)[0]).toBe(0);
   expect(darkColumns(canvas, 20)).toEqual([]);
   expect(hasInk(canvas, 0, 21, 200, 40)).toBe(true);
+});
+
+test("a line chart looks the same whether or not a text was drawn before it", async () => {
+  const chart = (
+    <linechart data={[3, 1, 4, 1, 5]} width={200} height={100} yLabelCount={3} xLabelCount={3} />
+  );
+
+  const alone = new Canvas(300, 100, { mode: "mono" });
+  await render(
+    <view direction="row" align="start">
+      <view width={100} />
+      {chart}
+    </view>,
+    alone,
+  );
+
+  const afterText = new Canvas(300, 100, { mode: "mono" });
+  await render(
+    <view direction="row" align="start">
+      <text width={100} textAlign="center">
+        Hi
+      </text>
+      {chart}
+    </view>,
+    afterText,
+  );
+
+  // Compare only the chart (x ≥ 100): the text's baseline and alignment must
+  // not move the chart's labels.
+  expect(pixelsFrom(afterText, 100).equals(pixelsFrom(alone, 100))).toBe(true);
 });

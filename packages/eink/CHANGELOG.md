@@ -7,6 +7,7 @@ All notable changes to `@tjoskar/eink` are documented here. The format is based 
 ### Fixed
 
 - `<text>` without `size` is now one line tall at the theme's default font size (`defaultFontSize` × 1.2, rounded up), like a `<text>` with `size`. Before, it got height 0, so the next element in a column was drawn on top of it.
+- Drawing state (font, colors, line width, text alignment and baseline) no longer leaks from one element to the next. Before, a `<linechart>`'s axis labels sat higher when no `<text>` had been drawn before it, since `<text>` left the text baseline at `middle`. The labels are now always drawn as they were after a `<text>`, and x-axis labels are centred under their data point (they were offset 10 px to the left). New `Canvas.save()` and `Canvas.restore()`.
 
 ## [1.0.0] - 2026-12-01
 
