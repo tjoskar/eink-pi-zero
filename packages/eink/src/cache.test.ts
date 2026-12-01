@@ -1,53 +1,50 @@
-import { test, expect, afterEach } from "vitest";
-import { createCache, cacheFilePath } from "./cache.ts";
-import { unlinkSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test, expect, beforeEach, afterEach, vi } from "vitest";
+import { createCache, memoryCacheStore, setCacheStore } from "./cache.ts";
 
-const testFiles: string[] = [];
+let restoreStore: () => void;
+beforeEach(() => {
+  restoreStore = setCacheStore(memoryCacheStore());
+});
+afterEach(() => restoreStore());
 
-function cleanup() {
-  for (const file of testFiles) {
-    try {
-      unlinkSync(cacheFilePath(file));
-    } catch {}
-  }
-  testFiles.length = 0;
-}
-
-afterEach(cleanup);
-
-test("createCache read returns null when no cache file exists", () => {
-  const cache = createCache<string>({ file: "nonexistent-test-file.json" });
-  expect(cache.read()).toBeNull();
+test("read returns null when nothing is cached", () => {
+  expect(createCache<string>({ file: "a.json" }).read()).toBeNull();
 });
 
-test("createCache write then read returns the data", () => {
-  const file = `test-write-read-${Date.now()}.json`;
-  testFiles.push(file);
-  const cache = createCache<{ name: string }>({ file });
+test("write then read returns the data", () => {
+  const cache = createCache<{ name: string }>({ file: "a.json" });
   cache.write({ name: "hello" });
   expect(cache.read()).toEqual({ name: "hello" });
 });
 
-test("createCache with expired TTL returns null", () => {
-  const file = `test-expired-${Date.now()}.json`;
-  testFiles.push(file);
-  const cache = createCache<string>({ file, ttlSeconds: 0 });
+test("an expired entry is null, unless stale data is allowed", () => {
+  const cache = createCache<string>({ file: "a.json", ttlSeconds: 0 });
   cache.write("stale data");
   expect(cache.read()).toBeNull();
-});
-
-test("createCache read with allowStale returns expired data", () => {
-  const file = `test-stale-${Date.now()}.json`;
-  testFiles.push(file);
-  const cache = createCache<string>({ file, ttlSeconds: 0 });
-  cache.write("stale data");
   expect(cache.read(true)).toBe("stale data");
 });
 
-test.each([0, "", false])("createCache keeps the falsy value %j", (value) => {
-  const file = `test-falsy-${typeof value}-${Date.now()}.json`;
-  testFiles.push(file);
-  const cache = createCache<number | string | boolean>({ file });
+test.each([0, "", false])("keeps the falsy value %j", (value) => {
+  const cache = createCache<number | string | boolean>({ file: "a.json" });
   cache.write(value);
   expect(cache.read()).toBe(value);
+});
+
+test("by default the cache is a file in .cache/ in the working directory", () => {
+  restoreStore();
+  const dir = mkdtempSync(join(tmpdir(), "eink-cache-"));
+  vi.spyOn(process, "cwd").mockReturnValue(dir);
+  try {
+    const cache = createCache<string>({ file: "a.json" });
+    expect(cache.read()).toBeNull();
+    cache.write("on disk");
+    expect(JSON.parse(readFileSync(join(dir, ".cache", "a.json"), "utf-8")).data).toBe("on disk");
+    expect(cache.read()).toBe("on disk");
+  } finally {
+    vi.restoreAllMocks();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

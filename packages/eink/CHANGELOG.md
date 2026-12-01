@@ -4,6 +4,10 @@ All notable changes to `@tjoskar/eink` are documented here. The format is based 
 
 ## [Unreleased]
 
+### Added
+
+- `setCacheStore()` and `memoryCacheStore()`: tests can keep every `createCache()` cache in memory, like `setRequest()` does for requests, instead of writing to `.cache/`. `setCacheStore()` returns a function that puts the previous store back.
+
 ### Fixed
 
 - `<text>` without `size` is now one line tall at the theme's default font size (`defaultFontSize` × 1.2, rounded up), like a `<text>` with `size`. Before, it got height 0, so the next element in a column was drawn on top of it.

@@ -20,7 +20,14 @@ export {
 export { Icon } from "./components/icon.tsx";
 export { LineChart } from "./components/line-chart.tsx";
 export { IS_MOCK } from "./env.ts";
-export { getCachePath, createCache, type CacheOptions } from "./cache.ts";
+export {
+  getCachePath,
+  createCache,
+  type CacheOptions,
+  setCacheStore,
+  memoryCacheStore,
+  type CacheStore,
+} from "./cache.ts";
 export {
   request,
   setRequest,
