@@ -17,9 +17,17 @@
  */
 
 import mqtt from "mqtt";
-import { renderApp, type DeviceState } from "./app.tsx";
+import { renderApp } from "./app.tsx";
 import { DEVICES_CONFIG } from "./devices.ts";
-import { renderToDisplay, initHardware } from "@tjoskar/eink";
+import {
+  renderToDisplay,
+  initHardware,
+  registerFont,
+  registerIconFont,
+  setTheme,
+  EINK_BW_THEME,
+  fontPath,
+} from "@tjoskar/eink";
 import { once } from "node:events";
 
 const MQTT_HOST = process.env.MQTT_HOST ?? "localhost";
@@ -31,30 +39,22 @@ const MQTT_TOPIC_PREFIX = process.env.MQTT_TOPIC_PREFIX ?? "statechange";
 /** Debounce delay in ms to batch rapid MQTT messages before rendering */
 const RENDER_DEBOUNCE_MS = 3000;
 
-const devices: DeviceState[] = DEVICES_CONFIG.map((d) => ({
-  label: d.label,
-  icon: d.icon,
-  on: false,
-}));
+/** Every device with its current state; off until a message says otherwise. */
+const devices = DEVICES_CONFIG.map((device) => ({ ...device, on: false }));
 
-let isUpdating = false;
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
+/**
+ * Render the current state. A state change during a render is not lost: the
+ * Framework draws the latest canvas once the panel is free.
+ */
 async function updateDisplay(): Promise<void> {
-  if (isUpdating) {
-    console.log("Skipping update — render already in progress");
-    return;
-  }
-
-  isUpdating = true;
   try {
     const canvas = await renderApp(devices);
     await renderToDisplay(canvas);
     console.log("Display updated");
   } catch (error) {
-    console.error("Failed to update display", error instanceof Error ? error : undefined);
-  } finally {
-    isUpdating = false;
+    console.error("Failed to update display", error);
   }
 }
 
@@ -68,9 +68,7 @@ function scheduleUpdate(): void {
   }
   debounceTimer = setTimeout(() => {
     debounceTimer = null;
-    updateDisplay().catch((err) =>
-      console.error("Render error", err instanceof Error ? err : undefined),
-    );
+    void updateDisplay();
   }, RENDER_DEBOUNCE_MS);
 }
 
@@ -86,10 +84,13 @@ function connectMqtt(): mqtt.MqttClient {
   client.on("connect", () => {
     const topic = `${MQTT_TOPIC_PREFIX}/#`;
     console.log(`Connected to MQTT broker. Subscribing to ${topic}`);
-    client.subscribe(topic);
+    // The broker sends the retained messages (the current states) right after
+    // the subscribe. Scheduling a render now draws them all in one refresh,
+    // and still draws the display if no device has a retained message.
+    client.subscribe(topic, () => scheduleUpdate());
   });
 
-  client.on("message", (_topic: string, payload: Buffer) => {
+  client.on("message", (topic: string, payload: Buffer) => {
     const value = payload.toString().toLowerCase();
     const isOn = value === "on";
     const isOff = value === "off";
@@ -97,18 +98,13 @@ function connectMqtt(): mqtt.MqttClient {
     if (!isOn && !isOff) return;
 
     // Find matching device by topic (MQTT delivers full topic including prefix)
-    const configIndex = DEVICES_CONFIG.findIndex(
-      (d) => _topic === `${MQTT_TOPIC_PREFIX}/${d.topic}`,
-    );
-    if (configIndex === -1) return;
+    const device = devices.find((d) => topic === `${MQTT_TOPIC_PREFIX}/${d.topic}`);
+    if (!device) return;
 
-    const device = devices[configIndex];
-    const newState = isOn;
+    if (device.on === isOn) return; // no change
 
-    if (device.on === newState) return; // no change
-
-    device.on = newState;
-    console.log(`${device.label}: ${newState ? "ON" : "OFF"}`);
+    device.on = isOn;
+    console.log(`${device.label}: ${isOn ? "ON" : "OFF"}`);
     scheduleUpdate();
   });
 
@@ -128,13 +124,15 @@ function connectMqtt(): mqtt.MqttClient {
 }
 
 async function main(): Promise<void> {
+  // Configure theme and fonts before any rendering
+  setTheme({ ...EINK_BW_THEME, defaultFont: "Noto Sans" });
+  registerFont(fontPath("noto-sans-regular.ttf"), "Noto Sans");
+  registerIconFont();
+
   await using _hardware = await initHardware();
 
-  // Initial render
-  console.log("Rendering initial state (all devices off)...");
-  await updateDisplay();
-
-  // Connect MQTT
+  // The first render happens once subscribed (see connectMqtt), so the
+  // display never shows a made-up "all off" state.
   const client = connectMqtt();
 
   await Promise.race([once(process, "SIGINT"), once(process, "SIGTERM"), once(process, "SIGHUP")]);
@@ -144,7 +142,4 @@ async function main(): Promise<void> {
   await client.endAsync();
 }
 
-main().catch((error) => {
-  console.error("Fatal error", error instanceof Error ? error : undefined);
-  process.exit(1);
-});
+await main();

@@ -2,24 +2,10 @@
  * MQTT Device Status — App component.
  *
  * Renders a vertical column of device icons. Each icon is black when
- * the device is on and lightGray when off, matching the Python v1 layout.
+ * the device is on and lightGray when off.
  */
 
-import {
-  Icon,
-  Canvas,
-  render,
-  registerFont,
-  registerIconFont,
-  setTheme,
-  EINK_BW_THEME,
-  fontPath,
-} from "@tjoskar/eink";
-
-// Configure theme and fonts before any rendering
-setTheme({ ...EINK_BW_THEME, defaultFont: "Noto Sans" });
-registerFont(fontPath("noto-sans-regular.ttf"), "Noto Sans");
-registerIconFont();
+import { Icon, Canvas, render } from "@tjoskar/eink";
 
 export interface DeviceState {
   label: string;

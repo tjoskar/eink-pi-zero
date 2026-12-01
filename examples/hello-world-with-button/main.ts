@@ -1,12 +1,23 @@
 /**
- * Hello World example - Main entry point.
+ * Hello World with button example - Main entry point.
  *
  * Demonstrates:
  * - JSX rendering to e-ink display
  * - Button handling (real GPIO or mock keyboard)
+ * - LED control: each press toggles the LED
  */
 import { renderApp } from "./app.tsx";
-import { initHardware, onButtonPress, setLed, renderToDisplay, IS_MOCK } from "@tjoskar/eink";
+import {
+  initHardware,
+  onButtonPress,
+  setLed,
+  renderToDisplay,
+  registerFont,
+  setTheme,
+  EINK_BW_THEME,
+  fontPath,
+  IS_MOCK,
+} from "@tjoskar/eink";
 import { once } from "node:events";
 
 /** GPIO pin for the button */
@@ -17,39 +28,24 @@ const LED_PIN = 13;
 
 // Application state
 let buttonPresses = 0;
-let isUpdating = false;
 
 /**
- * Update the display with current state.
+ * Update the LED and the display with current state. A press during a render
+ * is not lost: the Framework draws the latest canvas once the panel is free.
  */
 async function updateDisplay(): Promise<void> {
-  if (isUpdating) {
-    console.log("Skipping update - render already in progress");
-    return;
-  }
-
-  isUpdating = true;
-  console.log("Updating display...");
-
   try {
-    if (buttonPresses % 2 === 0) {
-      console.log("Turning LED ON");
-      await setLed(LED_PIN, true);
-    } else {
-      console.log("Turning LED OFF");
-      await setLed(LED_PIN, false);
-    }
+    // Off at start, on after the first press, off after the second, ...
+    await setLed(LED_PIN, buttonPresses % 2 === 1);
+
     const canvas = await renderApp({
       buttonPresses,
       lastUpdate: new Date(),
     });
-
     await renderToDisplay(canvas);
     console.log("Display updated successfully");
   } catch (error) {
-    console.log("Failed to update display", error instanceof Error ? error : undefined);
-  } finally {
-    isUpdating = false;
+    console.error("Failed to update display", error);
   }
 }
 
@@ -61,13 +57,22 @@ function handleButtonPress(): void {
   console.log(`Button pressed (total: ${buttonPresses})`);
 
   // Update display immediately
-  updateDisplay().catch(console.error);
+  void updateDisplay();
 }
 
 /**
  * Main entry point.
  */
 async function main(): Promise<void> {
+  // Configure theme with custom default font
+  setTheme({
+    ...EINK_BW_THEME,
+    defaultFont: "Noto Sans",
+  });
+
+  // Register fonts before rendering - required for Pi Zero which has no system fonts
+  registerFont(fontPath("noto-sans-regular.ttf"), "Noto Sans");
+
   // Take the panel, button and LED
   await using _hardware = await initHardware();
 
@@ -91,8 +96,4 @@ async function main(): Promise<void> {
   await Promise.race([once(process, "SIGINT"), once(process, "SIGTERM"), once(process, "SIGHUP")]);
 }
 
-// Start the application
-main().catch((error) => {
-  console.log("Fatal error", error instanceof Error ? error : undefined);
-  process.exit(1);
-});
+await main();

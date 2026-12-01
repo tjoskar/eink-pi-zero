@@ -15,13 +15,35 @@ import { getWeatherIconName } from "./weather-icons.ts";
 import { fetchJson, createCache } from "@tjoskar/eink";
 
 const config = {
-  weatherApiKey: process.env.WEATHER_API_KEY ?? "",
-  weatherLat: process.env.WEATHER_LAT ?? "",
-  weatherLon: process.env.WEATHER_LON ?? "",
-  weatherUnits: process.env.WEATHER_UNITS ?? "",
-  weatherLang: process.env.WEATHER_LANG ?? "",
-  apiTimeout: Number(process.env.API_TIMEOUT ?? 1_000),
+  weatherApiKey: process.env.WEATHER_API_KEY,
+  weatherLat: process.env.WEATHER_LAT ?? "59.3293",
+  weatherLon: process.env.WEATHER_LON ?? "18.0686",
+  weatherUnits: process.env.WEATHER_UNITS ?? "metric",
+  weatherLang: process.env.WEATHER_LANG ?? "en",
+  cacheDuration: Number(process.env.CACHE_DURATION ?? 3600),
+  apiTimeout: Number(process.env.API_TIMEOUT ?? 10_000),
 };
+
+/** The parts of the OneCall response this example uses. */
+interface WeatherCondition {
+  icon: string; // OpenWeatherMap icon code, e.g. "01d"
+}
+
+interface OneCallResponse {
+  current: {
+    dt: number;
+    temp: number;
+    wind_speed: number;
+    uvi: number;
+    /** Not sent in polar areas during midnight sun and polar night. */
+    sunrise?: number;
+    sunset?: number;
+    rain?: { "1h": number };
+    weather: WeatherCondition[];
+  };
+  hourly: { dt: number; uvi: number; rain?: { "1h": number } }[];
+  daily: { dt: number; temp: { min: number; max: number }; weather: WeatherCondition[] }[];
+}
 
 const DAYS_OF_WEEK = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -45,24 +67,27 @@ export interface WeatherDisplayData {
   forecast: ForecastDay[];
 }
 
-const cache = createCache<Record<string, unknown>>({
+const cache = createCache<OneCallResponse>({
   file: "weather_cache.json",
-  ttlSeconds: 1800,
+  ttlSeconds: config.cacheDuration,
   label: "Weather",
 });
 
-async function fetchFromApi(): Promise<Record<string, unknown> | null> {
+async function fetchFromApi(): Promise<OneCallResponse | null> {
+  if (!config.weatherApiKey) {
+    throw new Error("WEATHER_API_KEY is not set: get a key from openweathermap.org and set it");
+  }
   const url =
     `https://api.openweathermap.org/data/3.0/onecall` +
     `?lat=${config.weatherLat}&lon=${config.weatherLon}&units=${config.weatherUnits}&lang=${config.weatherLang}&appid=${config.weatherApiKey}`;
 
-  return fetchJson<Record<string, unknown>>(url, {
+  return fetchJson<OneCallResponse>(url, {
     timeout: config.apiTimeout,
     label: "Weather",
   });
 }
 
-async function fetchWeatherData(): Promise<Record<string, unknown> | null> {
+async function fetchWeatherData(): Promise<OneCallResponse | null> {
   const cached = cache.read();
   if (cached) return cached;
 
@@ -80,11 +105,9 @@ async function fetchWeatherData(): Promise<Record<string, unknown> | null> {
   return null;
 }
 
-function getRainTotal(data: Record<string, any>): number {
-  const current = data.current ?? {};
-  const now = new Date((current.dt ?? Date.now() / 1000) * 1000);
+function getRainTotal({ current, hourly }: OneCallResponse): number {
+  const now = new Date(current.dt * 1000);
   const today = now.toDateString();
-  const hourly: any[] = data.hourly ?? [];
 
   if (hourly.length === 0) {
     return current.rain?.["1h"] ?? 0;
@@ -92,7 +115,7 @@ function getRainTotal(data: Record<string, any>): number {
 
   let total = 0;
   for (const hour of hourly) {
-    const hourDate = new Date((hour.dt ?? 0) * 1000);
+    const hourDate = new Date(hour.dt * 1000);
     if (hourDate.toDateString() !== today) continue;
     if (hourDate < now) continue;
     total += hour.rain?.["1h"] ?? 0;
@@ -100,20 +123,18 @@ function getRainTotal(data: Record<string, any>): number {
   return total;
 }
 
-function getUvInfo(data: Record<string, any>): string {
-  const current = data.current ?? {};
-  const currentUv = current.uvi ?? 0;
-  const now = new Date((current.dt ?? Date.now() / 1000) * 1000);
-  const today = now.toDateString();
+function getUvInfo({ current, hourly }: OneCallResponse): string {
+  const currentUv = current.uvi;
+  const today = new Date(current.dt * 1000).toDateString();
 
   let maxUv = currentUv;
   const highUvHours: number[] = [];
 
-  for (const hour of (data.hourly ?? []) as any[]) {
-    const hourDate = new Date((hour.dt ?? 0) * 1000);
+  for (const hour of hourly) {
+    const hourDate = new Date(hour.dt * 1000);
     if (hourDate.toDateString() !== today) continue;
 
-    const uv = hour.uvi ?? 0;
+    const uv = hour.uvi;
     if (uv > maxUv) maxUv = uv;
     if (uv >= 3) highUvHours.push(hourDate.getHours());
   }
@@ -127,44 +148,35 @@ function getUvInfo(data: Record<string, any>): string {
   return `${Math.round(currentUv)} (${Math.round(maxUv)}, ${minH} - ${maxH})`;
 }
 
-const fmtTime = (d: Date) => d.toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" });
+/** A Unix time as "HH:MM", or "–" when the API did not send it. */
+function fmtTime(unixSeconds: number | undefined): string {
+  if (unixSeconds === undefined) return "–";
+  return new Date(unixSeconds * 1000).toLocaleTimeString("sv-SE", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
 
 export async function getWeatherDisplayData(): Promise<WeatherDisplayData | null> {
   const data = await fetchWeatherData();
   if (!data) return null;
 
-  const current = data.current ?? {};
-  const temp = (current as any).temp ?? 0;
-  const iconCode = (current as any).weather?.[0]?.icon ?? "01d";
-  const windSpeed = (current as any).wind_speed ?? 0;
+  const { current, daily } = data;
 
-  const sunrise = new Date(((current as any).sunrise ?? 0) * 1000);
-  const sunset = new Date(((current as any).sunset ?? 0) * 1000);
-
-  const rainTotal = getRainTotal(data as Record<string, any>);
-  const uvInfo = getUvInfo(data as Record<string, any>);
-
-  const daily: any[] = (data as any).daily ?? [];
-  const forecast: ForecastDay[] = daily.slice(1, 6).map((day) => {
-    const dt = new Date((day.dt ?? 0) * 1000);
-    const dayIconCode = day.weather?.[0]?.icon ?? "01d";
-    const min = Math.round(day.temp?.min ?? 0);
-    const max = Math.round(day.temp?.max ?? 0);
-    return {
-      day: DAYS_OF_WEEK[dt.getDay()],
-      icon: getWeatherIconName(dayIconCode),
-      temp: `${min}°/${max}°`,
-    };
-  });
+  const forecast: ForecastDay[] = daily.slice(1, 6).map((day) => ({
+    day: DAYS_OF_WEEK[new Date(day.dt * 1000).getDay()],
+    icon: getWeatherIconName(day.weather[0].icon),
+    temp: `${Math.round(day.temp.min)}°/${Math.round(day.temp.max)}°`,
+  }));
 
   return {
     current: {
-      temp: `${Math.round(temp)}°`,
-      icon: getWeatherIconName(iconCode),
-      windSpeed: `${Math.round(windSpeed)} m/s`,
-      sunTimes: `${fmtTime(sunrise)} / ${fmtTime(sunset)}`,
-      rain: `${rainTotal.toFixed(1)} mm`,
-      uvInfo,
+      temp: `${Math.round(current.temp)}°`,
+      icon: getWeatherIconName(current.weather[0].icon),
+      windSpeed: `${Math.round(current.wind_speed)} m/s`,
+      sunTimes: `${fmtTime(current.sunrise)} / ${fmtTime(current.sunset)}`,
+      rain: `${getRainTotal(data).toFixed(1)} mm`,
+      uvInfo: getUvInfo(data),
     },
     forecast,
   };

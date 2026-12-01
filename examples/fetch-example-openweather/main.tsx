@@ -12,6 +12,7 @@
  *   WEATHER_UNITS — metric | imperial | standard (default: metric)
  *   WEATHER_LANG — language code (default: en)
  *   CACHE_DURATION — cache TTL in seconds (default: 3600)
+ *   API_TIMEOUT — request timeout in milliseconds (default: 10000)
  *
  * Run in dev/mock mode:
  *   WEATHER_API_KEY=xxx pnpm --filter fetch-example-openweather dev
@@ -28,11 +29,11 @@ import {
   fontPath,
 } from "@tjoskar/eink";
 
-setTheme({ ...EINK_BW_THEME, defaultFont: "Noto Sans" });
-registerFont(fontPath("noto-sans-regular.ttf"), "Noto Sans");
-registerIconFont();
-
 async function main(): Promise<void> {
+  setTheme({ ...EINK_BW_THEME, defaultFont: "Noto Sans" });
+  registerFont(fontPath("noto-sans-regular.ttf"), "Noto Sans");
+  registerIconFont();
+
   console.log("Fetching weather data and rendering...");
   const canvas = await renderApp();
 
@@ -42,7 +43,4 @@ async function main(): Promise<void> {
   console.log("Done.");
 }
 
-main().catch((err) => {
-  console.error("Fatal:", err);
-  process.exit(1);
-});
+await main();

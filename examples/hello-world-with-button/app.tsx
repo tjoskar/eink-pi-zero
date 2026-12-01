@@ -1,22 +1,13 @@
 /**
- * Hello World example - App component.
+ * Hello World with button example - App component.
  *
  * A simple JSX component that displays:
- * - "Hello E-Ink!" title
- * - Current timestamp
+ * - "Hej Emma!" title
+ * - Current date and time
  * - Button press counter
  */
 
-import { render, Canvas, registerFont, setTheme, EINK_BW_THEME, fontPath } from "@tjoskar/eink";
-
-// Configure theme with custom default font
-setTheme({
-  ...EINK_BW_THEME,
-  defaultFont: "Noto Sans",
-});
-
-// Register fonts before rendering - required for Pi Zero which has no system fonts
-registerFont(fontPath("noto-sans-regular.ttf"), "Noto Sans");
+import { render, Canvas } from "@tjoskar/eink";
 
 export interface AppProps {
   buttonPresses: number;
@@ -87,7 +78,7 @@ export function App({ buttonPresses, lastUpdate }: AppProps) {
 }
 
 /**
- * Render the app to a PNG buffer.
+ * Render the app to a canvas.
  */
 export async function renderApp(props: AppProps): Promise<Canvas> {
   const canvas = new Canvas(800, 480, { mode: "mono" });
