@@ -11,9 +11,17 @@ All notable changes to `@tjoskar/eink` are documented here. The format is based 
 - A `clearDisplay()` that had to wait for the refresh guard is no longer dropped when `renderToDisplay()` is called before it is drawn. Before, the newer frame replaced it and the Clear's promise resolved although the panel was never cleared. Now the Clear is drawn first, then the latest frame, and each promise resolves once its own refresh is done.
 - A panel stuck BUSY no longer doubles the time cleanup takes. After the 30 s BUSY timeout the panel's power is cut at once, without the deep-sleep commands (the panel could not acknowledge them). Before, deep sleep waited for BUSY another 30 s, so a render or a stop could take over a minute.
 
+### Changed
+
+- `Canvas.drawImage()` reads the file on every call. Before, each canvas kept the images it had loaded, so drawing a file again on the same canvas showed it as it was the first time.
+
 ### Deprecated
 
 - `RenderOptions.clear`: call `clearDisplay()` before `renderToDisplay()` instead. It still works as before.
+- `Canvas.create()`: use `new Canvas()` with the same arguments.
+- `Canvas.clear()`: a new canvas is already white; create one per frame.
+- `Canvas.strokeRect()`: the Framework does not use it; draw the outline with `beginPath()`, `moveTo()`, `lineTo()` and `stroke()`.
+- `getCachePath()`: use `createCache()`, which also handles reading, writing and freshness.
 
 ## [1.0.0] - 2026-12-01
 

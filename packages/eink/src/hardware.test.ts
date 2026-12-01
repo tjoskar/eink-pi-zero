@@ -32,7 +32,7 @@ const BUTTON = 21;
 
 /** A canvas showing a fixture PNG (800x480). */
 async function fixture(name: string, mode: RenderMode = "mono"): Promise<Canvas> {
-  const canvas = Canvas.create(800, 480, { mode });
+  const canvas = new Canvas(800, 480, { mode });
   await canvas.drawImage(
     new URL(`driver/__fixtures__/${name}`, import.meta.url).pathname,
     0,
@@ -46,7 +46,7 @@ const golden = (name: string) =>
   readFileSync(new URL(`driver/__golden__/${name}.txt`, import.meta.url), "utf8");
 
 function solid(gray: number, mode: RenderMode = "mono"): Canvas {
-  const canvas = Canvas.create(800, 480, { mode });
+  const canvas = new Canvas(800, 480, { mode });
   canvas.setFillColor(`rgb(${gray}, ${gray}, ${gray})`);
   canvas.fillRect(0, 0, 800, 480);
   return canvas;
@@ -477,7 +477,7 @@ test("lines held by another app: a clear error, and nothing is left requested", 
 
 test("a canvas that is not 800x480 is rejected at once, without waking the panel", async () => {
   await init();
-  await expect(renderToDisplay(Canvas.create(480, 800, { mode: "mono" }))).rejects.toThrow(
+  await expect(renderToDisplay(new Canvas(480, 800, { mode: "mono" }))).rejects.toThrow(
     /480x800, the panel is 800x480/,
   );
   expect(kernel.log.some((op) => op.op === "spi")).toBe(false);

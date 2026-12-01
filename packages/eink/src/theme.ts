@@ -1,28 +1,17 @@
 /**
  * Theme System
  *
- * Provides theming support for the JSX framework with:
- * - Default font configuration
- * - Color palettes for different display types
- * - Type-safe color values
+ * The default font, font size and named colors that elements use.
  *
  * @example Basic usage
  * ```typescript
- * import { setTheme, EINK_BW_THEME } from "./theme/index.ts";
+ * import { setTheme, EINK_BW_THEME } from "@tjoskar/eink";
  *
- * // Use black & white e-ink theme (default)
+ * // The four gray levels (the default)
  * setTheme(EINK_BW_THEME);
  *
- * // Or create a custom theme for color e-ink
- * setTheme({
- *   defaultFont: "Noto Sans",
- *   colors: {
- *     black: "#000000",
- *     white: "#FFFFFF",
- *     red: "#FF0000",
- *     yellow: "#FFFF00",
- *   },
- * });
+ * // Or a custom theme
+ * setTheme({ ...EINK_BW_THEME, defaultFont: "Roboto", defaultFontSize: 14 });
  * ```
  */
 
@@ -33,15 +22,10 @@
 export type EinkBWColor = "black" | "darkGray" | "lightGray" | "white";
 
 /**
- * Extended colors for 7-color e-ink displays (e.g., Waveshare 7-color).
- */
-export type EinkColorPalette = EinkBWColor | "red" | "green" | "blue" | "yellow" | "orange";
-
-/**
  * Color type that can be either a palette color or a custom hex value.
  * Use palette colors for best e-ink compatibility.
  */
-export type Color = EinkBWColor | EinkColorPalette | (string & {});
+export type Color = EinkBWColor | (string & {});
 
 /**
  * Theme configuration for the JSX framework.
@@ -72,26 +56,6 @@ export const EINK_BW_THEME: Theme = {
   },
 };
 
-/**
- * Pre-configured theme for 7-color e-ink displays.
- * Includes the standard colors available on Waveshare 7-color e-ink.
- */
-export const EINK_COLOR_THEME: Theme<EinkColorPalette> = {
-  defaultFont: "Noto Sans",
-  defaultFontSize: 16,
-  colors: {
-    black: "#000000", // 0
-    darkGray: "#555555", // 85
-    lightGray: "#AAAAAA", // 170
-    white: "#FFFFFF", // 255
-    red: "#FF0000",
-    green: "#00FF00",
-    blue: "#0000FF",
-    yellow: "#FFFF00",
-    orange: "#FFA500",
-  },
-};
-
 let currentTheme: Theme<string> = EINK_BW_THEME;
 
 /**
@@ -101,10 +65,6 @@ let currentTheme: Theme<string> = EINK_BW_THEME;
  *
  * @example
  * ```typescript
- * // Use color e-ink theme
- * setTheme(EINK_COLOR_THEME);
- *
- * // Or create a custom theme
  * setTheme({
  *   defaultFont: "Roboto",
  *   defaultFontSize: 14,

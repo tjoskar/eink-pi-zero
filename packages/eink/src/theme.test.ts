@@ -7,8 +7,12 @@ import {
   getDefaultFont,
   getDefaultFontSize,
   EINK_BW_THEME,
-  EINK_COLOR_THEME,
 } from "./theme.ts";
+
+const RED_THEME = {
+  ...EINK_BW_THEME,
+  colors: { ...EINK_BW_THEME.colors, red: "#FF0000", orange: "#FFA500" },
+};
 
 beforeEach(() => {
   setTheme(EINK_BW_THEME);
@@ -49,12 +53,12 @@ test("buildFontString with normal weight", () => {
 
 test("setTheme and getTheme switches themes", () => {
   expect(getTheme()).toBe(EINK_BW_THEME);
-  setTheme(EINK_COLOR_THEME);
-  expect(getTheme()).toBe(EINK_COLOR_THEME);
+  setTheme(RED_THEME);
+  expect(getTheme()).toBe(RED_THEME);
 });
 
 test("resolveColor uses the active theme", () => {
-  setTheme(EINK_COLOR_THEME);
+  setTheme(RED_THEME);
   expect(resolveColor("red")).toBe("#FF0000");
   expect(resolveColor("orange")).toBe("#FFA500");
 });

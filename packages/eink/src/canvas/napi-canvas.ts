@@ -5,6 +5,7 @@ import {
   createCanvas,
   loadImage,
   type Canvas as NapiRsCanvas,
+  type ImageData,
   type SKRSContext2D,
 } from "@napi-rs/canvas";
 import * as fs from "node:fs";
@@ -43,9 +44,6 @@ export class Canvas {
   private canvas: NapiRsCanvas;
   private ctx: SKRSContext2D;
 
-  /** Cache for loaded images to avoid reloading */
-  private imageCache: Map<string, Awaited<ReturnType<typeof loadImage>>> = new Map();
-
   constructor(width: number, height: number, options: CanvasOptions) {
     if (options?.mode !== "mono" && options?.mode !== "gray4") {
       throw new Error(`Canvas: mode must be "mono" or "gray4", got ${options?.mode}`);
@@ -56,10 +54,10 @@ export class Canvas {
     this.canvas = createCanvas(width, height);
     this.ctx = this.canvas.getContext("2d");
 
-    // Initialize with white background and black text
-    this.clear();
+    this.#reset();
   }
 
+  /** @deprecated Use `new Canvas(width, height, options)`. */
   static create(width: number, height: number, options: CanvasOptions): Canvas {
     return new Canvas(width, height, options);
   }
@@ -69,8 +67,8 @@ export class Canvas {
    * Text is drawn with the current font and fill color.
    *
    * @param text - The text string to draw
-   * @param x - X coordinate (left edge of text)
-   * @param y - Y coordinate (baseline of text)
+   * @param x - X coordinate; which edge it is depends on `setTextAlign`
+   * @param y - Y coordinate; which line it is depends on `setTextBaseline`
    */
   fillText(text: string, x: number, y: number): void {
     this.ctx.fillText(text, x, y);
@@ -110,6 +108,9 @@ export class Canvas {
   /**
    * Draw a rectangle outline (stroke only, not filled).
    *
+   * @deprecated Unused by the Framework; draw the outline with `beginPath`,
+   *   `moveTo`, `lineTo` and `stroke`.
+   *
    * @param x - X coordinate of top-left corner
    * @param y - Y coordinate of top-left corner
    * @param width - Rectangle width
@@ -121,9 +122,8 @@ export class Canvas {
 
   /**
    * Draw an image from a file path. On a `gray4` canvas the image's box is
-   * then dithered to the four levels (with whatever shows through it).
-   * Images are cached after first load for performance.
-   * @throws Error if the image file cannot be loaded
+   * then dithered to the four levels (with whatever shows through it). A
+   * missing or unreadable file is logged and skipped.
    */
   async drawImage(
     imagePath: string,
@@ -133,29 +133,21 @@ export class Canvas {
     height: number,
   ): Promise<void> {
     const resolvedPath = path.resolve(imagePath);
-
-    // Check cache first
-    let image = this.imageCache.get(resolvedPath);
-
-    if (!image) {
-      if (!fs.existsSync(resolvedPath)) {
-        console.warn(`[Canvas] Image not found: ${resolvedPath}`);
-        return;
-      }
-
-      try {
-        image = await loadImage(resolvedPath);
-        this.imageCache.set(resolvedPath, image);
-      } catch (error) {
-        console.warn(`[Canvas] Failed to load image: ${resolvedPath}`, error);
-        return;
-      }
+    if (!fs.existsSync(resolvedPath)) {
+      console.warn(`[Canvas] Image not found: ${resolvedPath}`);
+      return;
     }
 
-    if (image) {
-      this.ctx.drawImage(image, x, y, width, height);
-      if (this.mode === "gray4") this.#ditherBox(x, y, width, height);
+    let image: Awaited<ReturnType<typeof loadImage>>;
+    try {
+      image = await loadImage(resolvedPath);
+    } catch (error) {
+      console.warn(`[Canvas] Failed to load image: ${resolvedPath}`, error);
+      return;
     }
+
+    this.ctx.drawImage(image, x, y, width, height);
+    if (this.mode === "gray4") this.#ditherBox(x, y, width, height);
   }
 
   /** Dither the pixels an image box covers (clipped to the canvas). */
@@ -171,9 +163,16 @@ export class Canvas {
   }
 
   /**
-   * Clear the canvas to white.
+   * Clear the canvas to white, and reset the fill and stroke color to black,
+   * the line width to 1 and the font.
+   *
+   * @deprecated A new canvas is already white: create one per frame.
    */
   clear(): void {
+    this.#reset();
+  }
+
+  #reset(): void {
     // Fill with white
     this.ctx.fillStyle = "white";
     this.ctx.fillRect(0, 0, this.width, this.height);
@@ -185,10 +184,7 @@ export class Canvas {
     this.ctx.font = "16px sans-serif";
   }
 
-  /**
-   * Get raw image data for screen driver processing.
-   * Returns RGBA pixel data.
-   */
+  /** The canvas's pixels: RGBA, 4 bytes per pixel. */
   getImageData(): ImageData {
     return this.ctx.getImageData(0, 0, this.width, this.height);
   }
@@ -309,11 +305,4 @@ export class Canvas {
   arc(x: number, y: number, radius: number, startAngle: number, endAngle: number): void {
     this.ctx.arc(x, y, radius, startAngle, endAngle);
   }
-}
-
-interface ImageData {
-  /** RGBA pixel data, 4 bytes per pixel */
-  data: Uint8ClampedArray;
-  width: number;
-  height: number;
 }
