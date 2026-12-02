@@ -14,8 +14,6 @@ import {
   MOCK_TIBBER_RESPONSE,
 } from "./__fixtures__/mock-api-responses.ts";
 import { MOCK_SMHI_WARNINGS, warningsOverTheHouse } from "./__fixtures__/smhi-warnings.ts";
-import { join, dirname } from "node:path";
-import { fileURLToPath } from "node:url";
 import { assertSnapshot } from "../test/snapshot-utils.ts";
 import { overrideConfig } from "./config.ts";
 import { renderApp } from "./app.tsx";
@@ -30,9 +28,6 @@ import {
   setReading,
 } from "./readings.ts";
 import { setHaStatus } from "./offline.ts";
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const SNAPSHOTS_DIR = join(__dirname, "__snapshots__");
 
 vi.useFakeTimers();
 vi.setSystemTime(new Date(2026, 2, 7, 14, 30, 0));
@@ -113,13 +108,13 @@ beforeEach(() => {
 test("home dashboard renders consistently", async () => {
   const actualPng = (await renderApp()).toPng();
 
-  assertSnapshot(actualPng, join(SNAPSHOTS_DIR, "home-dashboard.png"));
+  assertSnapshot(actualPng, "home-dashboard");
 });
 
 test("home dashboard with the Offline mark", async () => {
   setHaStatus("offline");
   try {
-    assertSnapshot((await renderApp()).toPng(), join(SNAPSHOTS_DIR, "home-dashboard-offline.png"));
+    assertSnapshot((await renderApp()).toPng(), "home-dashboard-offline");
   } finally {
     setHaStatus("online");
   }
@@ -127,10 +122,7 @@ test("home dashboard with the Offline mark", async () => {
 
 test("home dashboard with no Readings received yet", async () => {
   readingsState.set(new Map());
-  assertSnapshot(
-    (await renderApp()).toPng(),
-    join(SNAPSHOTS_DIR, "home-dashboard-no-readings.png"),
-  );
+  assertSnapshot((await renderApp()).toPng(), "home-dashboard-no-readings");
 });
 
 test("home dashboard with a Weather warning", async () => {
@@ -144,10 +136,7 @@ test("home dashboard with a Weather warning", async () => {
     { level: "YELLOW", start: new Date(2026, 2, 7, 18), description: "Snöfall" },
   );
   try {
-    assertSnapshot(
-      (await renderApp()).toPng(),
-      join(SNAPSHOTS_DIR, "home-dashboard-weather-warning.png"),
-    );
+    assertSnapshot((await renderApp()).toPng(), "home-dashboard-weather-warning");
   } finally {
     smhiWarnings = MOCK_SMHI_WARNINGS;
   }
@@ -156,7 +145,7 @@ test("home dashboard with a Weather warning", async () => {
 test("a failing warnings endpoint leaves the layout unchanged", async () => {
   smhiWarnings = undefined;
   try {
-    assertSnapshot((await renderApp()).toPng(), join(SNAPSHOTS_DIR, "home-dashboard.png"));
+    assertSnapshot((await renderApp()).toPng(), "home-dashboard");
   } finally {
     smhiWarnings = MOCK_SMHI_WARNINGS;
   }

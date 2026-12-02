@@ -7,9 +7,10 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync, unlinkSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { PNG } from "pngjs";
 import pixelmatch from "pixelmatch";
+import { expect } from "vitest";
 
 /** pixelmatch threshold (0–1): how different a pixel may be and still match. */
 const THRESHOLD = 0.1;
@@ -17,17 +18,21 @@ const THRESHOLD = 0.1;
 const MAX_DIFF_PIXELS = 0;
 
 /**
- * Compare a rendered PNG buffer against the reference image at `refPath`
- * (e.g. `__snapshots__/weather-app.png`).
+ * Compare a rendered PNG buffer against the reference image `<name>.png` in
+ * the `__snapshots__` directory next to the running test file.
  *
  * - UPDATE_SNAPSHOTS=1: writes the buffer as the (new) reference.
  * - No reference: throws, so a renamed or deleted reference can't pass
  *   silently. Create it with `pnpm test:snapshot:update`.
  * - Otherwise: pixel-compares and throws on mismatch.
  */
-export function assertSnapshot(actualPng: Buffer, refPath: string): void {
-  const actualPath = refPath.replace(/\.png$/, ".actual.png");
-  const diffPath = refPath.replace(/\.png$/, ".diff.png");
+export function assertSnapshot(actualPng: Buffer, name: string): void {
+  const { testPath } = expect.getState();
+  if (!testPath) throw new Error("assertSnapshot() must be called inside a test");
+  const base = join(dirname(testPath), "__snapshots__", name);
+  const refPath = `${base}.png`;
+  const actualPath = `${base}.actual.png`;
+  const diffPath = `${base}.diff.png`;
 
   mkdirSync(dirname(refPath), { recursive: true });
 

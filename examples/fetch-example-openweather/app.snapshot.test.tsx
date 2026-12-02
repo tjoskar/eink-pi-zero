@@ -1,16 +1,11 @@
 import { beforeAll, test, vi } from "vitest";
 import { registerFont, registerIconFont, fontPath } from "@tjoskar/eink";
 import { MOCK_WEATHER } from "./__fixtures__/mock-weather-data.ts";
-import { join, dirname } from "node:path";
-import { fileURLToPath } from "node:url";
 import { assertSnapshot } from "../../test/snapshot-utils.ts";
 
 vi.mock("./weather-api.ts", () => ({
   getWeatherDisplayData: vi.fn(() => Promise.resolve(MOCK_WEATHER)),
 }));
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const SNAPSHOTS_DIR = join(__dirname, "__snapshots__");
 
 beforeAll(() => {
   registerFont(fontPath("noto-sans-regular.ttf"), "Noto Sans");
@@ -21,5 +16,5 @@ test("weather app renders consistently", async () => {
   const { renderApp } = await import("./app.tsx");
   const actualPng = (await renderApp()).toPng();
 
-  assertSnapshot(actualPng, join(SNAPSHOTS_DIR, "weather-app.png"));
+  assertSnapshot(actualPng, "weather-app");
 });
