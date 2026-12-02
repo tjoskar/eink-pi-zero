@@ -31,12 +31,12 @@ function WeatherWarning({ warning }: { warning: Warning }) {
 
   return (
     <view direction="row" gap={10} align="center">
-      <Icon name="warning" size={36} color="black" />
-      <view direction="column" gap={0}>
-        <text width={TEXT_WIDTH} size={14} weight="bold" color="black">
+      <Icon name="warning" size={36} />
+      <view direction="column">
+        <text width={TEXT_WIDTH} size={14} weight="bold">
           {heading}
         </text>
-        <text width={TEXT_WIDTH} size={20} color="black">
+        <text width={TEXT_WIDTH} size={20}>
           {warning.description}
         </text>
       </view>

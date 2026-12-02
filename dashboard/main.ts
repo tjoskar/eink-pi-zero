@@ -26,8 +26,6 @@ import { coalesce } from "./coalesce.ts";
 import {
   type Canvas,
   clearDisplay,
-  setTheme,
-  EINK_BW_THEME,
   registerFont,
   registerIconFont,
   renderToDisplay,
@@ -39,7 +37,6 @@ import {
 import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 
-setTheme({ ...EINK_BW_THEME, defaultFont: "Noto Sans" });
 registerFont(fontPath("noto-sans-regular.ttf"), "Noto Sans");
 registerIconFont();
 

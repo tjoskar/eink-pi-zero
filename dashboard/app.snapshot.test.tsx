@@ -2,8 +2,6 @@ import { afterAll, beforeAll, beforeEach, test, vi } from "vitest";
 import {
   registerFont,
   registerIconFont,
-  setTheme,
-  EINK_BW_THEME,
   setRequest,
   setCacheStore,
   memoryCacheStore,
@@ -70,7 +68,6 @@ beforeAll(() => {
     weatherLat: "59.3293",
     weatherLon: "18.0686",
   });
-  setTheme({ ...EINK_BW_THEME, defaultFont: "Noto Sans" });
   registerFont(fontPath("noto-sans-regular.ttf"), "Noto Sans");
   registerIconFont();
 
@@ -116,19 +113,13 @@ beforeEach(() => {
 test("home dashboard renders consistently", async () => {
   const actualPng = (await renderApp()).toPng();
 
-  assertSnapshot(actualPng, {
-    snapshotsDir: SNAPSHOTS_DIR,
-    name: "home-dashboard",
-  });
+  assertSnapshot(actualPng, join(SNAPSHOTS_DIR, "home-dashboard.png"));
 });
 
 test("home dashboard with the Offline mark", async () => {
   setHaStatus("offline");
   try {
-    assertSnapshot((await renderApp()).toPng(), {
-      snapshotsDir: SNAPSHOTS_DIR,
-      name: "home-dashboard-offline",
-    });
+    assertSnapshot((await renderApp()).toPng(), join(SNAPSHOTS_DIR, "home-dashboard-offline.png"));
   } finally {
     setHaStatus("online");
   }
@@ -136,10 +127,10 @@ test("home dashboard with the Offline mark", async () => {
 
 test("home dashboard with no Readings received yet", async () => {
   readingsState.set(new Map());
-  assertSnapshot((await renderApp()).toPng(), {
-    snapshotsDir: SNAPSHOTS_DIR,
-    name: "home-dashboard-no-readings",
-  });
+  assertSnapshot(
+    (await renderApp()).toPng(),
+    join(SNAPSHOTS_DIR, "home-dashboard-no-readings.png"),
+  );
 });
 
 test("home dashboard with a Weather warning", async () => {
@@ -153,10 +144,10 @@ test("home dashboard with a Weather warning", async () => {
     { level: "YELLOW", start: new Date(2026, 2, 7, 18), description: "Snöfall" },
   );
   try {
-    assertSnapshot((await renderApp()).toPng(), {
-      snapshotsDir: SNAPSHOTS_DIR,
-      name: "home-dashboard-weather-warning",
-    });
+    assertSnapshot(
+      (await renderApp()).toPng(),
+      join(SNAPSHOTS_DIR, "home-dashboard-weather-warning.png"),
+    );
   } finally {
     smhiWarnings = MOCK_SMHI_WARNINGS;
   }
@@ -165,10 +156,7 @@ test("home dashboard with a Weather warning", async () => {
 test("a failing warnings endpoint leaves the layout unchanged", async () => {
   smhiWarnings = undefined;
   try {
-    assertSnapshot((await renderApp()).toPng(), {
-      snapshotsDir: SNAPSHOTS_DIR,
-      name: "home-dashboard",
-    });
+    assertSnapshot((await renderApp()).toPng(), join(SNAPSHOTS_DIR, "home-dashboard.png"));
   } finally {
     smhiWarnings = MOCK_SMHI_WARNINGS;
   }

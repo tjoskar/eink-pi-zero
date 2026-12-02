@@ -1,5 +1,5 @@
 import { beforeAll, test } from "vitest";
-import { registerFont, registerIconFont, setTheme, EINK_BW_THEME, fontPath } from "@tjoskar/eink";
+import { registerFont, registerIconFont, fontPath } from "@tjoskar/eink";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assertSnapshot } from "../../test/snapshot-utils.ts";
@@ -16,7 +16,6 @@ const DEVICES: DeviceState[] = [
 ];
 
 beforeAll(() => {
-  setTheme({ ...EINK_BW_THEME, defaultFont: "Noto Sans" });
   registerFont(fontPath("noto-sans-regular.ttf"), "Noto Sans");
   registerIconFont();
 });
@@ -24,18 +23,12 @@ beforeAll(() => {
 test("device status renders with mixed on/off states", async () => {
   const actualPng = (await renderApp(DEVICES)).toPng();
 
-  assertSnapshot(actualPng, {
-    snapshotsDir: SNAPSHOTS_DIR,
-    name: "device-status",
-  });
+  assertSnapshot(actualPng, join(SNAPSHOTS_DIR, "device-status.png"));
 });
 
 test("device status renders all devices off", async () => {
   const allOff = DEVICES.map((d) => ({ ...d, on: false }));
   const actualPng = (await renderApp(allOff)).toPng();
 
-  assertSnapshot(actualPng, {
-    snapshotsDir: SNAPSHOTS_DIR,
-    name: "device-status-all-off",
-  });
+  assertSnapshot(actualPng, join(SNAPSHOTS_DIR, "device-status-all-off.png"));
 });

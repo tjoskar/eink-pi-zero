@@ -35,10 +35,8 @@ export function LastUpdate() {
 function OfflineMark() {
   return (
     <view direction="row" gap={2} align="center">
-      <Icon name="cloud_off" size={16} color="black" />
-      <text size={14} color="black">
-        Offline
-      </text>
+      <Icon name="cloud_off" size={16} />
+      <text size={14}>Offline</text>
     </view>
   );
 }

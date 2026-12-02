@@ -43,7 +43,7 @@ export function App({ buttonPresses, lastUpdate }: AppProps) {
     >
       {/* Header */}
       <view direction="column" gap={8}>
-        <text size={48} weight="bold" color="black">
+        <text size={48} weight="bold">
           Hej Emma!
         </text>
       </view>
@@ -56,22 +56,18 @@ export function App({ buttonPresses, lastUpdate }: AppProps) {
           </text>
         </view>
         <view direction="row" gap={16} align="center">
-          <text size={32} weight="bold" color="black">
+          <text size={32} weight="bold">
             Time: {timeStr}
           </text>
         </view>
         <view direction="row" gap={16} align="center">
-          <text size={20} color="black">
-            Button presses: {buttonPresses}
-          </text>
+          <text size={20}>Button presses: {buttonPresses}</text>
         </view>
       </view>
 
       {/* Footer */}
       <view direction="row" justify="center">
-        <text size={16} color="black">
-          Press button to update
-        </text>
+        <text size={16}>Press button to update</text>
       </view>
     </view>
   );

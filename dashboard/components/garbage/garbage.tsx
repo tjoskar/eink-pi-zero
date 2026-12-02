@@ -9,15 +9,11 @@ export function GarbageSection() {
   return (
     <view direction="column" gap={4}>
       {data.events.map((event) => (
-        <text size={14} color="black">
+        <text size={14}>
           {event.label}: {event.dateStr} ({event.daysUntil})
         </text>
       ))}
-      {data.reminder ? (
-        <text size={14} color="black">
-          {data.reminder}
-        </text>
-      ) : null}
+      {data.reminder ? <text size={14}>{data.reminder}</text> : null}
     </view>
   );
 }

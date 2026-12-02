@@ -6,20 +6,12 @@ import {
   Canvas,
   render,
   registerFont,
-  setTheme,
-  EINK_BW_THEME,
   renderToDisplay,
   initHardware,
   fontPath,
 } from "@tjoskar/eink";
 
 async function main(): Promise<void> {
-  // Configure theme with custom default font
-  setTheme({
-    ...EINK_BW_THEME,
-    defaultFont: "Noto Sans",
-  });
-
   // Register fonts before rendering - required for Pi Zero which has no system fonts
   registerFont(fontPath("noto-sans-regular.ttf"), "Noto Sans");
 

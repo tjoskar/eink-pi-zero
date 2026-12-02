@@ -19,7 +19,6 @@ import * as readline from "node:readline";
 import { initHardware, onButtonPress, setLed, renderToDisplay } from "../src/hardware.ts";
 import { existsSync } from "node:fs";
 import { Canvas } from "../src/canvas/napi-canvas.ts";
-import { IS_MOCK } from "../src/env.ts";
 
 const rl = readline.createInterface({
   input: process.stdin,
@@ -112,11 +111,6 @@ async function main(): Promise<void> {
   console.log("Hardware Debug CLI");
   console.log("==================");
   console.log('Type "help" for available commands.\n');
-
-  // Check if running in mock mode
-  if (IS_MOCK) {
-    console.log("Running in MOCK mode - hardware commands will be simulated.\n");
-  }
 
   const hardware = await initHardware();
   console.log();

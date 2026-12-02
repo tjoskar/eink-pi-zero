@@ -25,9 +25,7 @@ function DeviceView({ item }: { item: DeviceItem }) {
   return (
     <view direction="column" gap={2}>
       {icon}
-      <text size={14} color="black">
-        {item.endTime}
-      </text>
+      <text size={14}>{item.endTime}</text>
     </view>
   );
 }
@@ -38,7 +36,7 @@ function DeviceIcon({ item }: { item: DeviceItem }) {
   return (
     <view direction="row" gap={4} align="center">
       {icon}
-      <Icon name="sync_problem" size={20} color="black" />
+      <Icon name="sync_problem" size={20} />
     </view>
   );
 }

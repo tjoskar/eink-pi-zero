@@ -9,13 +9,11 @@ const ROOM_WIDTH = 210;
 
 function Room({ room }: { room: RoomClimate }) {
   return (
-    <view width={ROOM_WIDTH} direction="column" gap={0}>
+    <view width={ROOM_WIDTH} direction="column">
       <text size={14} color="darkGray">
         {room.name}
       </text>
-      <text size={26} color="black">
-        {`${room.temperature} / ${room.humidity}`}
-      </text>
+      <text size={26}>{`${room.temperature} / ${room.humidity}`}</text>
     </view>
   );
 }

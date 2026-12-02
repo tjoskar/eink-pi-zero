@@ -13,8 +13,6 @@ import {
   setLed,
   renderToDisplay,
   registerFont,
-  setTheme,
-  EINK_BW_THEME,
   fontPath,
   IS_MOCK,
 } from "@tjoskar/eink";
@@ -64,12 +62,6 @@ function handleButtonPress(): void {
  * Main entry point.
  */
 async function main(): Promise<void> {
-  // Configure theme with custom default font
-  setTheme({
-    ...EINK_BW_THEME,
-    defaultFont: "Noto Sans",
-  });
-
   // Register fonts before rendering - required for Pi Zero which has no system fonts
   registerFont(fontPath("noto-sans-regular.ttf"), "Noto Sans");
 
@@ -84,14 +76,7 @@ async function main(): Promise<void> {
 
   console.log("Application started");
 
-  if (IS_MOCK) {
-    console.log();
-    console.log("Running in mock mode:");
-    console.log("  • Press 'b' to simulate button press");
-    console.log("  • Press Ctrl+C to exit");
-    console.log("  • Images saved to ./preview.png");
-    console.log();
-  }
+  if (IS_MOCK) console.log("Mock mode: press 'b' for the button; renders go to ./preview.png");
 
   await Promise.race([once(process, "SIGINT"), once(process, "SIGTERM"), once(process, "SIGHUP")]);
 }

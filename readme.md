@@ -53,7 +53,7 @@ export function App() {
   return (
     <view width={800} height={480} padding={40} direction="column" gap={20} background="white">
       <view direction="column" gap={8}>
-        <text size={48} weight="bold" color="black">
+        <text size={48} weight="bold">
           Hello World!
         </text>
       </view>
@@ -78,8 +78,6 @@ import {
   render,
   registerFont,
   fontPath,
-  setTheme,
-  EINK_BW_THEME,
   renderToDisplay,
   initHardware,
 } from "@tjoskar/eink";
@@ -94,7 +92,6 @@ function App() {
   );
 }
 
-setTheme({ ...EINK_BW_THEME, defaultFont: "Noto Sans" });
 registerFont(fontPath("noto-sans-regular.ttf"), "Noto Sans");
 
 const canvas = new Canvas(800, 480, { mode: "mono" });
@@ -103,6 +100,8 @@ await render(<App />, canvas);
 await using _hardware = await initHardware();
 await renderToDisplay(canvas);
 ```
+
+Text uses the theme's default font and size (Noto Sans, 16px) unless it sets `font` or `size`. To change the defaults, call `setTheme` before rendering, e.g. `setTheme({ ...EINK_BW_THEME, defaultFontSize: 20 })`.
 
 Run it:
 
