@@ -193,7 +193,7 @@ class Hardware {
   #frame(request: Request): { frame: Frame; label: string } {
     if (request.kind === "clear") {
       const white = new Canvas(WIDTH, HEIGHT, { mode: "mono" }).toPng();
-      return { frame: { png: white, init: "normal", clearFirst: false }, label: "clear" };
+      return { frame: { png: white, init: "normal" }, label: "clear" };
     }
     const { png, mode, options } = request;
     if (mode === "gray4") return { frame: { png, init: "gray4" }, label: "gray4" };

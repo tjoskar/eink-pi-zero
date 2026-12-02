@@ -5,7 +5,7 @@
  */
 import { PNG } from "pngjs";
 import { luminance, nearestLevel } from "../gray4.ts";
-import { HEIGHT, PLANE_SIZE, WIDTH } from "./epd.ts";
+import { HEIGHT, PLANE_SIZE, type Planes, WIDTH } from "./epd.ts";
 
 function decode(png: Uint8Array): Uint8Array {
   const image = PNG.sync.read(Buffer.from(png.buffer, png.byteOffset, png.byteLength));
@@ -18,10 +18,11 @@ function decode(png: Uint8Array): Uint8Array {
 const clip8 = (v: number) => (v <= 0 ? 0 : v >= 255 ? 255 : v);
 
 /**
- * A 1-bit frame, bit set = black. Pillow's convert("1"): luminance
+ * The two planes of a 1-bit frame: 0x13 has bit set = black, 0x10 is its
+ * inverse, as display() sends them. Pillow's convert("1"): luminance
  * 299/587/114, then Floyd–Steinberg as in Convert.c's tobilevel.
  */
-export function toMonoFrame(png: Uint8Array): Uint8Array {
+export function toMonoPlanes(png: Uint8Array): Planes {
   const rgba = decode(png);
   const out = new Uint8Array(PLANE_SIZE);
   const errors = new Int32Array(WIDTH + 1);
@@ -48,7 +49,7 @@ export function toMonoFrame(png: Uint8Array): Uint8Array {
     }
     errors[WIDTH] = l0;
   }
-  return out;
+  return { plane10: out.map((b) => ~b & 0xff), plane13: out };
 }
 
 /** Each level's bit in the two planes, as display_4Gray sends them. */
@@ -59,7 +60,7 @@ const PLANE13_BIT = [1, 1, 0, 0];
  * The two 4-gray planes. Every pixel becomes its nearest level; images were
  * already dithered to the levels when drawn on a `gray4` canvas.
  */
-export function toGray4Planes(png: Uint8Array): { plane10: Uint8Array; plane13: Uint8Array } {
+export function toGray4Planes(png: Uint8Array): Planes {
   const rgba = decode(png);
   const plane10 = new Uint8Array(PLANE_SIZE);
   const plane13 = new Uint8Array(PLANE_SIZE);

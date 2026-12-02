@@ -16,7 +16,7 @@ import { MAX_TRANSFER, Spi } from "./spi.ts";
 
 export const WIDTH = 800;
 export const HEIGHT = 480;
-/** One bit per pixel: a 1-bit frame, or one 4-gray plane. */
+/** One bit per pixel: the size of one plane. */
 export const PLANE_SIZE = (WIDTH / 8) * HEIGHT;
 
 const RST = 17;
@@ -43,6 +43,12 @@ function panelBusy(err: unknown): unknown {
 }
 
 export type InitMode = "normal" | "fast" | "gray4";
+
+/** The two bit planes of one frame, PLANE_SIZE bytes each (see `image.ts`). */
+export interface Planes {
+  plane10: Uint8Array;
+  plane13: Uint8Array;
+}
 
 export class Epd {
   readonly #out: LineRequest;
@@ -89,22 +95,26 @@ export class Epd {
     }
   }
 
-  /** A 1-bit frame: PLANE_SIZE bytes, bit set = black. */
-  async display(frame: Uint8Array): Promise<void> {
-    await this.#refresh(
-      frame.map((b) => ~b & 0xff),
-      frame,
-    );
-  }
-
-  /** A 4-gray frame: the two planes sent after commands 0x10 and 0x13. */
-  async display4Gray(plane10: Uint8Array, plane13: Uint8Array): Promise<void> {
-    await this.#refresh(plane10, plane13);
+  /** One frame: the two planes, sent after commands 0x10 and 0x13. */
+  async display({ plane10, plane13 }: Planes): Promise<void> {
+    if (plane10.length !== PLANE_SIZE || plane13.length !== PLANE_SIZE) {
+      throw new Error(`a plane is ${PLANE_SIZE} bytes`);
+    }
+    this.#command(0x10);
+    this.#data(plane10);
+    this.#command(0x13);
+    this.#data(plane13);
+    this.#command(0x12); // refresh
+    await clock.sleep(100);
+    await this.#waitUntilIdle();
   }
 
   /** A full white refresh. */
   async clear(): Promise<void> {
-    await this.#refresh(new Uint8Array(PLANE_SIZE).fill(0xff), new Uint8Array(PLANE_SIZE));
+    await this.display({
+      plane10: new Uint8Array(PLANE_SIZE).fill(0xff),
+      plane13: new Uint8Array(PLANE_SIZE),
+    });
   }
 
   /**
@@ -159,19 +169,6 @@ export class Epd {
 
   async #powerOn(): Promise<void> {
     this.#command(0x04);
-    await clock.sleep(100);
-    await this.#waitUntilIdle();
-  }
-
-  async #refresh(plane10: Uint8Array, plane13: Uint8Array): Promise<void> {
-    if (plane10.length !== PLANE_SIZE || plane13.length !== PLANE_SIZE) {
-      throw new Error(`a plane is ${PLANE_SIZE} bytes`);
-    }
-    this.#command(0x10);
-    this.#data(plane10);
-    this.#command(0x13);
-    this.#data(plane13);
-    this.#command(0x12); // refresh
     await clock.sleep(100);
     await this.#waitUntilIdle();
   }
