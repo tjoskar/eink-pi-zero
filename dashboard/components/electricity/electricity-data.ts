@@ -70,12 +70,12 @@ interface TibberResponse {
       homes: Array<{
         currentSubscription: {
           priceInfo: {
-            today: PriceEntry[];
-            tomorrow: PriceEntry[];
+            today: Array<PriceEntry | null>;
+            tomorrow: Array<PriceEntry | null>;
           };
         };
         consumption: {
-          nodes: ConsumptionNode[];
+          nodes: Array<ConsumptionNode | null>;
         };
       }>;
     };
@@ -122,7 +122,10 @@ export function processResponse(data: TibberResponse, now = Date.now()): Electri
   if (!home) return null;
 
   const priceInfo = home.currentSubscription?.priceInfo;
-  const combined = [...(priceInfo?.today ?? []), ...(priceInfo?.tomorrow ?? [])];
+  // GraphQL lists may hold null entries; skip them rather than fail the section.
+  const combined = [...(priceInfo?.today ?? []), ...(priceInfo?.tomorrow ?? [])].filter(
+    (e) => e !== null,
+  );
   // Öre/kWh, truncated to an integer.
   const prices = combined.map((e) => Math.trunc(e.total * 100));
 
@@ -135,7 +138,7 @@ export function processResponse(data: TibberResponse, now = Date.now()): Electri
 
   // Only days with both values, so each cost label stays under its bar.
   const days = (home.consumption?.nodes ?? []).filter(
-    (n): n is { cost: number; consumption: number } => n.consumption != null && n.cost != null,
+    (n): n is { cost: number; consumption: number } => n?.consumption != null && n.cost != null,
   );
 
   return {

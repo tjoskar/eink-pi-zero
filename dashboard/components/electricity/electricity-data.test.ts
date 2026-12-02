@@ -53,6 +53,16 @@ describe("processResponse", () => {
     expect(data?.consumptionCosts).toEqual([12, 10]);
   });
 
+  test("null list entries are skipped, not fatal", () => {
+    const response = withNodes([null as any, { consumption: 8, cost: 12 }]);
+    const { today } = response.data.viewer.homes[0].currentSubscription.priceInfo;
+    today.unshift(null as any);
+    const data = processResponse(response, at(14, 30).getTime());
+    expect(data?.prices).toHaveLength(48);
+    expect(data?.highlightIndex).toBe(14);
+    expect(data?.consumption).toEqual([8]);
+  });
+
   test("no homes: null", () => {
     expect(processResponse({ data: { viewer: { homes: [] } } })).toBeNull();
   });
