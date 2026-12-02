@@ -59,17 +59,21 @@ async function resolveTree(element: JSXElement): Promise<ResolvedElement | null>
   } as ResolvedElement;
 }
 
+/** The children of an element, nested arrays flattened. */
+function flatChildren(children: JSXChildren | undefined): unknown[] {
+  return ([children] as unknown[]).flat(Infinity);
+}
+
 /** The element children, without null/undefined, strings and numbers. */
 function childElements(children: JSXChildren | undefined): JSXElement[] {
-  return ([children] as unknown[])
-    .flat(Infinity)
-    .filter((child): child is JSXElement => child != null && typeof child === "object");
+  return flatChildren(children).filter(
+    (child): child is JSXElement => child != null && typeof child === "object",
+  );
 }
 
 /** The strings and numbers among a <text>'s children, joined. */
 function getTextContent(children: JSXChildren | undefined): string {
-  return ([children] as unknown[])
-    .flat(Infinity)
+  return flatChildren(children)
     .filter((child) => typeof child === "string" || typeof child === "number")
     .join("");
 }
@@ -122,6 +126,25 @@ function buildLayoutTree(element: ResolvedElement): LayoutNode {
   };
 }
 
+/** Draw a <text> in its box, shortened with "…" if the box is too narrow. */
+function drawText(props: TextProps, box: LayoutBox, ctx: Canvas["ctx"]): void {
+  const style = textStyle(props);
+  const padding = props.padding ?? 0;
+  const text = fitText(style.text, box.width - 2 * padding, style.font, style.family);
+  // Vertically centred in the box, horizontally by textAlign
+  const align = props.textAlign ?? "left";
+  const textX = {
+    left: box.x + padding,
+    center: box.x + box.width / 2,
+    right: box.x + box.width - padding,
+  }[align];
+  ctx.font = style.font;
+  ctx.fillStyle = resolveColor(props.color ?? "black");
+  ctx.textBaseline = "middle";
+  ctx.textAlign = align;
+  ctx.fillText(text, textX, box.y + box.height / 2);
+}
+
 /** Draw an element and its children to the canvas, in its layout box. */
 async function drawElement(
   element: ResolvedElement,
@@ -147,26 +170,9 @@ async function drawElement(
         }
         break;
 
-      case "text": {
-        const { props } = element;
-        const style = textStyle(props);
-        // Shortened with "…" if the box is too narrow
-        const padding = props.padding ?? 0;
-        const text = fitText(style.text, box.width - 2 * padding, style.font, style.family);
-        // Vertically centred in the box, horizontally by textAlign
-        const align = props.textAlign ?? "left";
-        const textX = {
-          left: box.x + padding,
-          center: box.x + box.width / 2,
-          right: box.x + box.width - padding,
-        }[align];
-        ctx.font = style.font;
-        ctx.fillStyle = resolveColor(props.color ?? "black");
-        ctx.textBaseline = "middle";
-        ctx.textAlign = align;
-        ctx.fillText(text, textX, box.y + box.height / 2);
+      case "text":
+        drawText(element.props, box, ctx);
         break;
-      }
 
       case "image":
         // Through the Canvas, which dithers images on a gray4 canvas

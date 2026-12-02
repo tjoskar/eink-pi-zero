@@ -3,18 +3,16 @@
  * chardevs. `hardware.ts` decides when to render; this only knows how.
  */
 import { assertExpectedChip, LineRequest } from "./gpio.ts";
-import { assertAppPin, Epd, type InitMode } from "./epd.ts";
+import { assertAppPin, Epd } from "./epd.ts";
 import { toGray4Planes, toMonoPlanes } from "./image.ts";
 
 /**
  * One full refresh, as `hardware.ts` decided it: the init to run and, for a
  * mono frame, whether to Clear first (a white refresh in the same wake).
  */
-export interface Frame {
-  png: Uint8Array;
-  init: InitMode;
-  clearFirst?: boolean;
-}
+export type Frame =
+  | { png: Uint8Array; init: "gray4"; clearFirst?: never }
+  | { png: Uint8Array; init: "normal" | "fast"; clearFirst?: boolean };
 
 const LED_BLINK_MS = 500;
 const BUTTON_POLL_MS = 20;

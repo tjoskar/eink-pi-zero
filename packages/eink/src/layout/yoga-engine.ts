@@ -87,7 +87,7 @@ function buildYogaTree(node: LayoutNode): YogaNode {
   const yogaNode = Yoga.Node.create();
   const { style } = node;
 
-  // Yoga treats undefined as unset, so missing style keys need no guard.
+  // undefined becomes NaN, which Yoga treats as unset.
   yogaNode.setFlexDirection(DIRECTION[style.direction ?? "column"]);
   yogaNode.setAlignItems(ALIGN[style.align ?? "stretch"]);
   yogaNode.setJustifyContent(JUSTIFY[style.justify ?? "start"]);

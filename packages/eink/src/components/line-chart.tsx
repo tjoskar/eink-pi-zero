@@ -151,15 +151,14 @@ export function drawLineChart(props: LineChartProps, box: LayoutBox, ctx: SKRSCo
   if (markedIndex !== undefined && markedIndex >= 0 && markedIndex < data.length) {
     const x = indexToX(markedIndex);
     const y = valueToY(data[markedIndex]);
-    for (const [radius, color] of [
-      [8, "darkGray"],
-      [5, "white"],
-      [2, "black"],
-    ] as const) {
+    const disc = (radius: number, color: string) => {
       ctx.fillStyle = resolveColor(color);
       ctx.beginPath();
       ctx.arc(x, y, radius, 0, Math.PI * 2);
       ctx.fill();
-    }
+    };
+    disc(8, "darkGray");
+    disc(5, "white");
+    disc(2, "black");
   }
 }
