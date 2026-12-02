@@ -28,6 +28,7 @@ All notable changes to `@tjoskar/eink` are documented here. The format is based 
 - `Canvas.create()`: use `new Canvas()` with the same arguments.
 - `Canvas.clear()`: a new canvas is already white; create one per frame.
 - `Canvas.strokeRect()`: the Framework does not use it; draw the outline with `beginPath()`, `moveTo()`, `lineTo()` and `stroke()`.
+- The `flexGrow` prop: use `flex`, which sets the same value. `flexGrow` still works as before and wins when both are set.
 - `getCachePath()`: use `createCache()`, which also handles reading, writing and freshness.
 
 ## [1.0.0] - 2026-12-01

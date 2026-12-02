@@ -87,20 +87,6 @@ export function getTheme(): Theme<string> {
 }
 
 /**
- * Get the default font family.
- */
-export function getDefaultFont(): string {
-  return currentTheme.defaultFont;
-}
-
-/**
- * Get the default font size.
- */
-export function getDefaultFontSize(): number {
-  return currentTheme.defaultFontSize;
-}
-
-/**
  * Resolve a color name to its hex value.
  * If the color is already a hex value, returns it as-is.
  *

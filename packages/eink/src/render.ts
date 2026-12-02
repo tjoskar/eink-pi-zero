@@ -1,11 +1,9 @@
 import type { Canvas } from "./canvas/napi-canvas.ts";
 import {
   calculateLayout,
-  LAYOUT_KEYS,
   type LayoutBox,
   type LayoutNode,
   type LayoutResult,
-  type LayoutStyle,
 } from "./layout/mod.ts";
 import type {
   ImageProps,
@@ -15,7 +13,7 @@ import type {
   TextProps,
   ViewProps,
 } from "./runtime/types.ts";
-import { resolveColor, buildFontString, getDefaultFont, getDefaultFontSize } from "./theme.ts";
+import { resolveColor, buildFontString, getTheme } from "./theme.ts";
 import { measureTextWidth, fitText } from "./canvas/measure-text.ts";
 import { drawLineChart } from "./components/line-chart.tsx";
 
@@ -103,11 +101,12 @@ function getTextContent(children: JSXChildren | undefined): string {
  * font it is drawn with.
  */
 function textStyle(props: TextProps) {
-  const size = props.size ?? getDefaultFontSize();
+  const theme = getTheme();
+  const size = props.size ?? theme.defaultFontSize;
   return {
     size,
     font: buildFontString(size, props.font, props.weight),
-    family: props.font ?? getDefaultFont(),
+    family: props.font ?? theme.defaultFont,
     text: getTextContent(props.children),
   };
 }
@@ -115,8 +114,8 @@ function textStyle(props: TextProps) {
 /**
  * Convert a JSX element tree to a layout node tree.
  *
- * Layout nodes only contain the style information needed for layout calculation.
- * Element-specific props (like font, color, src) are not included.
+ * A node's style is the element's props: they extend LayoutStyle, and layout
+ * ignores the rest (font, color, src).
  *
  * For text elements, height is automatically calculated from font size if not specified.
  */
@@ -137,10 +136,9 @@ function buildLayoutTree(element: ResolvedElement): LayoutNode {
     }
   }
 
-  const style = Object.fromEntries(LAYOUT_KEYS.map((key) => [key, props[key]])) as LayoutStyle;
   return {
     measureWidth,
-    style: { ...style, height },
+    style: { ...props, height },
     children: childNodes,
   };
 }

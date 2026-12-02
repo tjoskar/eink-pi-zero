@@ -11,5 +11,4 @@
  */
 
 export type { LayoutNode, LayoutBox, LayoutResult, LayoutStyle } from "./types.ts";
-export { LAYOUT_KEYS } from "./types.ts";
 export { calculateLayout } from "./yoga-engine.ts";
