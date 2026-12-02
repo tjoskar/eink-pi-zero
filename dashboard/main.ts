@@ -72,12 +72,6 @@ function clearIfDue(now = new Date()): void {
   );
 }
 
-/** Build a frame: the Clear if due, then the dashboard, fetching its data. */
-async function buildFrame(): Promise<Canvas> {
-  clearIfDue();
-  return renderApp();
-}
-
 /** Hand a frame to the Framework; resolves once drawn. Never rejects. */
 function showFrame(canvas: Canvas): Promise<void> {
   return renderToDisplay(canvas).then(
@@ -98,7 +92,8 @@ function showFrame(canvas: Canvas): Promise<void> {
  */
 const renderLatest = coalesce(async () => {
   try {
-    void showFrame(await buildFrame());
+    clearIfDue();
+    void showFrame(await renderApp());
   } catch (error) {
     console.error("Failed to build frame", error instanceof Error ? error : undefined);
   }
@@ -124,11 +119,8 @@ async function main(): Promise<void> {
 
   if (config.renderOnce) {
     console.log("Rendering dashboard once...");
-    try {
-      await showFrame(await buildFrame());
-    } catch (error) {
-      console.error("Failed to build frame", error instanceof Error ? error : undefined);
-    }
+    clearIfDue();
+    await showFrame(await renderApp());
     console.log("Render-once mode — exiting.");
     return;
   }

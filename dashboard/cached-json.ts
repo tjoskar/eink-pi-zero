@@ -6,17 +6,12 @@
  * a GraphQL `{ errors, data: null }` with HTTP 200) never replaces a good cache.
  */
 
-import { fetchJson } from "@tjoskar/eink";
+import { createCache, fetchJson, type CacheOptions } from "@tjoskar/eink";
 import { config } from "./config.ts";
 
-/** The part of the Framework's `createCache` used here. */
-export interface JsonCache<T> {
-  read(allowStale?: boolean): T | null;
-  write(data: T): void;
-}
-
 export interface CachedJsonOptions<T> {
-  cache: JsonCache<T>;
+  /** The cache file and its freshness; its log label defaults to `label`. */
+  cache: CacheOptions<T>;
   /** Names the source in logs, e.g. "SMHI". */
   label: string;
   url: string;
@@ -26,7 +21,8 @@ export interface CachedJsonOptions<T> {
 
 /** The response, or null when the API fails and nothing valid is cached. */
 export async function cachedJson<T>(opts: CachedJsonOptions<T>): Promise<T | null> {
-  const { cache, label, url, init, isValid } = opts;
+  const { label, url, init, isValid } = opts;
+  const cache = createCache<T>({ label, ...opts.cache });
 
   const cached = cache.read();
   if (isValid(cached)) return cached;

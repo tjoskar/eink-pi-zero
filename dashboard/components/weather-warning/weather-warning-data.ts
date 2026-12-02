@@ -12,7 +12,6 @@
  * polygon, so sea areas never match.
  */
 
-import { createCache } from "@tjoskar/eink";
 import { cachedJson } from "../../cached-json.ts";
 import { config } from "../../config.ts";
 import { formatTime } from "../../format.ts";
@@ -56,19 +55,18 @@ export interface WeatherWarning {
   more: number;
 }
 
-const cache = createCache<SmhiWarningsResponse>({
-  file: "smhi_warnings_cache.json",
-  ttlSeconds: 1800,
-  label: "SMHI warnings",
-});
-
 function isResponse(data: unknown): data is SmhiWarningsResponse {
   return Array.isArray(data);
 }
 
 function fetchResponse(): Promise<SmhiWarningsResponse | null> {
   const url = "https://opendata-download-warnings.smhi.se/ibww/api/version/1/warning.json";
-  return cachedJson({ cache, label: "SMHI warnings", url, isValid: isResponse });
+  return cachedJson({
+    cache: { file: "smhi_warnings_cache.json", ttlSeconds: 1800 },
+    label: "SMHI warnings",
+    url,
+    isValid: isResponse,
+  });
 }
 
 /** Even-odd ray casting over every ring, so holes count as outside. */

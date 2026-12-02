@@ -6,10 +6,6 @@ import { getGarbageData } from "./garbage-data.ts";
 
 export function GarbageSection() {
   const data = getGarbageData();
-  if (data.events.length === 0) {
-    return <view />;
-  }
-
   return (
     <view direction="column" gap={4}>
       {data.events.map((event) => (

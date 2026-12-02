@@ -18,27 +18,6 @@ const STATUS_TOPIC = "controlpanel/status";
  */
 const RETAINED_SETTLE_MS = 500;
 
-function createDebouncedUpdater(onUpdate: () => void): {
-  schedule: () => void;
-  [Symbol.dispose]: () => void;
-} {
-  let timer: ReturnType<typeof setTimeout> | null = null;
-
-  return {
-    schedule() {
-      timer?.[Symbol.dispose]();
-      timer = setTimeout(() => {
-        timer = null;
-        onUpdate();
-      }, RENDER_DEBOUNCE_MS);
-    },
-    [Symbol.dispose]() {
-      timer?.[Symbol.dispose]();
-      timer = null;
-    },
-  };
-}
-
 export function connectMqtt(opts: {
   /** Topics (or wildcards) to subscribe to. */
   topics: string[];
@@ -59,7 +38,7 @@ export function connectMqtt(opts: {
   const url = `mqtt://${config.mqttHost}:${config.mqttPort}`;
   console.log(`Connecting to MQTT broker at ${url}...`);
 
-  const debouncer = createDebouncedUpdater(opts.onUpdate);
+  let renderTimer: ReturnType<typeof setTimeout> | undefined;
   const { promise: ready, resolve: resolveReady } = Promise.withResolvers<void>();
   opts.onConnectionChange(false);
 
@@ -84,7 +63,8 @@ export function connectMqtt(opts: {
 
   client.on("message", (topic: string, payload: Buffer) => {
     if (opts.onMessage(topic, payload.toString().trim())) {
-      debouncer.schedule();
+      clearTimeout(renderTimer);
+      renderTimer = setTimeout(opts.onUpdate, RENDER_DEBOUNCE_MS);
     }
   });
 
@@ -111,7 +91,7 @@ export function connectMqtt(opts: {
       client.publish(topic, payload);
     },
     async [Symbol.asyncDispose]() {
-      debouncer[Symbol.dispose]();
+      clearTimeout(renderTimer);
       console.log("Disconnecting MQTT...");
       // A clean disconnect does not fire the last will, so say it ourselves.
       // QoS 0: written before the DISCONNECT, and `endAsync` never waits for

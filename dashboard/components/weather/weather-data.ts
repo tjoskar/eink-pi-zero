@@ -112,14 +112,7 @@ function fiveDays(steps: ForecastStep[], now: Date): ForecastDay[] {
  * the section shows "Väderdata saknas".
  */
 export async function getWeatherDisplayData(): Promise<WeatherDisplayData | null> {
-  // A UV failure only hides the UV row, never the whole section.
-  const [steps, uvHours] = await Promise.all([
-    getForecastSteps(),
-    getUvHours().catch((err: unknown) => {
-      console.error("UV failed:", err);
-      return [];
-    }),
-  ]);
+  const [steps, uvHours] = await Promise.all([getForecastSteps(), getUvHours()]);
   const now = new Date();
   // A stale cache can hold nothing but the past (SMHI down for over a week): no Forecast either.
   if (!steps.some((s) => s.time >= now)) return null;

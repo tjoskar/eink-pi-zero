@@ -12,7 +12,6 @@
  * `intervalParametersStartTime` to `time`.
  */
 
-import { createCache } from "@tjoskar/eink";
 import { cachedJson } from "../../cached-json.ts";
 import { config } from "../../config.ts";
 
@@ -33,12 +32,6 @@ export interface ForecastStep {
   precipitation?: number;
   symbol?: number;
 }
-
-const cache = createCache<SmhiResponse>({
-  file: "smhi_forecast_cache.json",
-  ttlSeconds: 1800,
-  label: "SMHI",
-});
 
 /** SMHI's missing value for every parameter. */
 const MISSING = 9999;
@@ -84,7 +77,12 @@ function fetchResponse(): Promise<SmhiResponse | null> {
   const url =
     `https://opendata-download-metfcst.smhi.se/api/category/snow1g/version/1` +
     `/geotype/point/lon/${config.weatherLon}/lat/${config.weatherLat}/data.json`;
-  return cachedJson({ cache, label: "SMHI", url, isValid: isResponse });
+  return cachedJson({
+    cache: { file: "smhi_forecast_cache.json", ttlSeconds: 1800 },
+    label: "SMHI",
+    url,
+    isValid: isResponse,
+  });
 }
 
 /** The Forecast steps, or an empty list when SMHI is down and nothing is cached. */
