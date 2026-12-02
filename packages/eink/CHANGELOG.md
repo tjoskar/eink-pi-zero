@@ -6,12 +6,13 @@ All notable changes to `@tjoskar/eink` are documented here. The format is based 
 
 ### Added
 
+- `Canvas.ctx`: the standard Canvas 2D context, for drawing directly on a canvas. On a `gray4` canvas, draw images with `Canvas.drawImage()`, which dithers them; `ctx.drawImage()` does not.
 - `setCacheStore()` and `memoryCacheStore()`: tests can keep every `createCache()` cache in memory, like `setRequest()` does for requests, instead of writing to `.cache/`. `setCacheStore()` returns a function that puts the previous store back.
 
 ### Fixed
 
 - `<text>` without `size` is now one line tall at the theme's default font size (`defaultFontSize` × 1.2, rounded up), like a `<text>` with `size`. Before, it got height 0, so the next element in a column was drawn on top of it.
-- Drawing state (font, colors, line width, text alignment and baseline) no longer leaks from one element to the next. Before, a `<linechart>`'s axis labels sat higher when no `<text>` had been drawn before it, since `<text>` left the text baseline at `middle`. The labels are now always drawn as they were after a `<text>`, and x-axis labels are centred under their data point (they were offset 10 px to the left). New `Canvas.save()` and `Canvas.restore()`.
+- Drawing state (font, colors, line width, text alignment and baseline) no longer leaks from one element to the next. Before, a `<linechart>`'s axis labels sat higher when no `<text>` had been drawn before it, since `<text>` left the text baseline at `middle`. The labels are now always drawn as they were after a `<text>`, and x-axis labels are centred under their data point (they were offset 10 px to the left).
 - A `clearDisplay()` that had to wait for the refresh guard is no longer dropped when `renderToDisplay()` is called before it is drawn. Before, the newer frame replaced it and the Clear's promise resolved although the panel was never cleared. Now the Clear is drawn first, then the latest frame, and each promise resolves once its own refresh is done.
 - A panel stuck BUSY no longer doubles the time cleanup takes. After the 30 s BUSY timeout the panel's power is cut at once, without the deep-sleep commands (the panel could not acknowledge them). Before, deep sleep waited for BUSY another 30 s, so a render or a stop could take over a minute.
 - A `color` or `background` is only looked up among the theme's own color names. Before, a name on `Object.prototype` such as `"constructor"` resolved to a function instead of being passed on as a CSS color.
@@ -29,7 +30,7 @@ All notable changes to `@tjoskar/eink` are documented here. The format is based 
 - `RenderOptions.clear`: call `clearDisplay()` before `renderToDisplay()` instead. It still works as before.
 - `Canvas.create()`: use `new Canvas()` with the same arguments.
 - `Canvas.clear()`: a new canvas is already white; create one per frame.
-- `Canvas.strokeRect()`: the Framework does not use it; draw the outline with `beginPath()`, `moveTo()`, `lineTo()` and `stroke()`.
+- `Canvas.fillText()`, `setFont()`, `setFillColor()`, `fillRect()`, `strokeRect()`, `beginPath()`, `moveTo()`, `lineTo()`, `stroke()`, `setTextBaseline()`, `setTextAlign()`, `fill()`, `setStrokeColor()`, `setLineWidth()` and `arc()`: use the same call or property on `Canvas.ctx`, e.g. `canvas.ctx.font = …` for `canvas.setFont(…)`. They still work as before.
 - The `flexGrow` prop: use `flex`, which sets the same value. `flexGrow` still works as before and wins when both are set.
 - `getCachePath()`: use `createCache()`, which also handles reading, writing and freshness.
 

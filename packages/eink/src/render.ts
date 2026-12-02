@@ -129,13 +129,14 @@ async function drawElement(
   canvas: Canvas,
 ): Promise<void> {
   const { box } = layout;
+  const { ctx } = canvas;
   // Each element sets the font, colors and text alignment it needs; restoring
   // afterwards keeps them from leaking into the elements drawn after it.
-  canvas.save();
+  ctx.save();
   try {
     if (element.props.background) {
-      canvas.setFillColor(resolveColor(element.props.background));
-      canvas.fillRect(box.x, box.y, box.width, box.height);
+      ctx.fillStyle = resolveColor(element.props.background);
+      ctx.fillRect(box.x, box.y, box.width, box.height);
     }
 
     switch (element.type) {
@@ -149,36 +150,37 @@ async function drawElement(
       case "text": {
         const { props } = element;
         const style = textStyle(props);
-        canvas.setFont(style.font);
-        canvas.setFillColor(resolveColor(props.color ?? "black"));
         // Shortened with "…" if the box is too narrow
         const padding = props.padding ?? 0;
         const text = fitText(style.text, box.width - 2 * padding, style.font, style.family);
         // Vertically centred in the box, horizontally by textAlign
         const align = props.textAlign ?? "left";
-        canvas.setTextBaseline("middle");
-        canvas.setTextAlign(align);
         const textX = {
           left: box.x + padding,
           center: box.x + box.width / 2,
           right: box.x + box.width - padding,
         }[align];
-        canvas.fillText(text, textX, box.y + box.height / 2);
+        ctx.font = style.font;
+        ctx.fillStyle = resolveColor(props.color ?? "black");
+        ctx.textBaseline = "middle";
+        ctx.textAlign = align;
+        ctx.fillText(text, textX, box.y + box.height / 2);
         break;
       }
 
       case "image":
+        // Through the Canvas, which dithers images on a gray4 canvas
         if (element.props.src) {
           await canvas.drawImage(element.props.src, box.x, box.y, box.width, box.height);
         }
         break;
 
       case "linechart":
-        drawLineChart(element.props, box, canvas);
+        drawLineChart(element.props, box, ctx);
         break;
     }
   } finally {
-    canvas.restore();
+    ctx.restore();
   }
 }
 

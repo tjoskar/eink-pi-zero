@@ -44,8 +44,8 @@ async function fixture(name: string, mode: RenderMode = "mono"): Promise<Canvas>
 
 function solid(gray: number, mode: RenderMode = "mono"): Canvas {
   const canvas = new Canvas(800, 480, { mode });
-  canvas.setFillColor(`rgb(${gray}, ${gray}, ${gray})`);
-  canvas.fillRect(0, 0, 800, 480);
+  canvas.ctx.fillStyle = `rgb(${gray}, ${gray}, ${gray})`;
+  canvas.ctx.fillRect(0, 0, 800, 480);
   return canvas;
 }
 const WHITE = solid(255);
@@ -260,8 +260,8 @@ test("the canvas is drawn as it was when renderToDisplay was called", async () =
   await run(renderToDisplay(WHITE, { fast: true }));
   const canvas = solid(255, "gray4");
   const render = renderToDisplay(canvas); // waits for the refresh guard
-  canvas.setFillColor("black");
-  canvas.fillRect(0, 0, 800, 480);
+  canvas.ctx.fillStyle = "black";
+  canvas.ctx.fillRect(0, 0, 800, 480);
   await run(render);
   expect(refreshedPlanes(kernel.log).at(-1)).toEqual([0x00, 0x00]); // white
 });
