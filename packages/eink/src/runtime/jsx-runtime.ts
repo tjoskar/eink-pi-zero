@@ -50,7 +50,8 @@ export function jsx(
 export const jsxs = jsx;
 
 /**
- * Fragment component for grouping elements without a container.
+ * Fragment (`<>…</>`): groups elements in a plain `<view>`, which takes part
+ * in layout like any other view.
  *
  * @example
  * ```tsx
@@ -65,8 +66,5 @@ export const jsxs = jsx;
  * ```
  */
 export function Fragment({ children }: { children?: JSXChildren }): JSXElement {
-  return {
-    type: "fragment",
-    props: { children },
-  };
+  return { type: "view", props: { children } };
 }

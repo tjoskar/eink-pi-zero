@@ -21,6 +21,8 @@ All notable changes to `@tjoskar/eink` are documented here. The format is based 
 ### Changed
 
 - `Canvas.drawImage()` reads the file on every call. Before, each canvas kept the images it had loaded, so drawing a file again on the same canvas showed it as it was the first time.
+- `Fragment` (`<>…</>`) returns a plain `<view>` element. It was its own `"fragment"` element, which was laid out and drawn exactly like a view without a background.
+- An element type that is not `view`, `text`, `image` or `linechart` (only possible without type checking) is drawn as its background only. Before, `render()` logged a warning and drew its children too.
 
 ### Deprecated
 

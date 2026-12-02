@@ -19,11 +19,11 @@ import { drawLineChart } from "./components/line-chart.tsx";
 
 /**
  * An element with every function component called: only intrinsic elements
- * (and fragments) remain, and `children` holds the resolved child elements.
+ * remain, and `children` holds the resolved child elements.
  * Strings and numbers stay in `props.children`, where <text> reads them.
  */
 type ResolvedElement = (
-  | { type: "view" | "fragment"; props: ViewProps }
+  | { type: "view"; props: ViewProps }
   | { type: "text"; props: TextProps }
   | { type: "image"; props: ImageProps }
   | { type: "linechart"; props: LineChartProps }
@@ -61,38 +61,17 @@ async function resolveTree(element: JSXElement): Promise<ResolvedElement | null>
 
 /** The element children, without null/undefined, strings and numbers. */
 function childElements(children: JSXChildren | undefined): JSXElement[] {
-  if (children == null) return [];
-  const arr = Array.isArray(children) ? children : [children];
-  return (arr as unknown[])
+  return ([children] as unknown[])
     .flat(Infinity)
     .filter((child): child is JSXElement => child != null && typeof child === "object");
 }
 
-/**
- * Extract text content from children.
- *
- * For <text> elements, we need to get the string content from children.
- * This handles strings, numbers, and nested text.
- */
+/** The strings and numbers among a <text>'s children, joined. */
 function getTextContent(children: JSXChildren | undefined): string {
-  if (children == null) return "";
-
-  if (typeof children === "string") return children;
-  if (typeof children === "number") return String(children);
-
-  if (Array.isArray(children)) {
-    return (children as unknown[])
-      .flat(Infinity)
-      .map((child) => {
-        if (child == null) return "";
-        if (typeof child === "string") return child;
-        if (typeof child === "number") return String(child);
-        return "";
-      })
-      .join("");
-  }
-
-  return "";
+  return ([children] as unknown[])
+    .flat(Infinity)
+    .filter((child) => typeof child === "string" || typeof child === "number")
+    .join("");
 }
 
 /**
@@ -143,112 +122,63 @@ function buildLayoutTree(element: ResolvedElement): LayoutNode {
   };
 }
 
-/**
- * Draw an element and its children to the canvas.
- *
- * @param element - The resolved JSX element to draw
- * @param layout - The computed layout for this element
- * @param canvas - The canvas to draw to
- */
+/** Draw an element and its children to the canvas, in its layout box. */
 async function drawElement(
   element: ResolvedElement,
   layout: LayoutResult,
   canvas: Canvas,
 ): Promise<void> {
+  const { box } = layout;
   // Each element sets the font, colors and text alignment it needs; restoring
   // afterwards keeps them from leaking into the elements drawn after it.
   canvas.save();
   try {
-    await drawElementContent(element, layout, canvas);
+    if (element.props.background) {
+      canvas.setFillColor(resolveColor(element.props.background));
+      canvas.fillRect(box.x, box.y, box.width, box.height);
+    }
+
+    switch (element.type) {
+      case "view":
+        // layout.children has one entry per child
+        for (let i = 0; i < element.children.length; i++) {
+          await drawElement(element.children[i], layout.children[i], canvas);
+        }
+        break;
+
+      case "text": {
+        const { props } = element;
+        const style = textStyle(props);
+        canvas.setFont(style.font);
+        canvas.setFillColor(resolveColor(props.color ?? "black"));
+        // Shortened with "…" if the box is too narrow
+        const padding = props.padding ?? 0;
+        const text = fitText(style.text, box.width - 2 * padding, style.font, style.family);
+        // Vertically centred in the box, horizontally by textAlign
+        const align = props.textAlign ?? "left";
+        canvas.setTextBaseline("middle");
+        canvas.setTextAlign(align);
+        const textX = {
+          left: box.x + padding,
+          center: box.x + box.width / 2,
+          right: box.x + box.width - padding,
+        }[align];
+        canvas.fillText(text, textX, box.y + box.height / 2);
+        break;
+      }
+
+      case "image":
+        if (element.props.src) {
+          await canvas.drawImage(element.props.src, box.x, box.y, box.width, box.height);
+        }
+        break;
+
+      case "linechart":
+        drawLineChart(element.props, box, canvas);
+        break;
+    }
   } finally {
     canvas.restore();
-  }
-}
-
-async function drawElementContent(
-  element: ResolvedElement,
-  layout: LayoutResult,
-  canvas: Canvas,
-): Promise<void> {
-  const { type, props } = element;
-  const { box } = layout;
-
-  // Handle fragment - just draw children
-  if (type === "fragment") {
-    await drawChildren(element, layout, canvas);
-    return;
-  }
-
-  // Draw background (applies to all elements)
-  if (props.background) {
-    canvas.setFillColor(resolveColor(props.background));
-    canvas.fillRect(box.x, box.y, box.width, box.height);
-  }
-
-  // Draw element-specific content
-  switch (type) {
-    case "view": {
-      // View is just a container - draw children
-      await drawChildren(element, layout, canvas);
-      break;
-    }
-
-    case "text": {
-      // Set text styles using theme
-      const style = textStyle(props);
-      canvas.setFont(style.font);
-      canvas.setFillColor(resolveColor(props.color ?? "black"));
-
-      // Get text content, shortened with "…" if the box is too narrow
-      const padding = props.padding ?? 0;
-      const text = fitText(style.text, box.width - 2 * padding, style.font, style.family);
-
-      // Vertically center text within its box
-      canvas.setTextBaseline("middle");
-
-      // Horizontal alignment
-      const align = props.textAlign ?? "left";
-      canvas.setTextAlign(align);
-      let textX: number;
-      if (align === "center") {
-        textX = box.x + box.width / 2;
-      } else if (align === "right") {
-        textX = box.x + box.width - padding;
-      } else {
-        textX = box.x + padding;
-      }
-      canvas.fillText(text, textX, box.y + box.height / 2);
-      break;
-    }
-
-    case "image": {
-      if (props.src) {
-        await canvas.drawImage(props.src, box.x, box.y, box.width, box.height);
-      }
-      break;
-    }
-
-    case "linechart": {
-      drawLineChart(props, box, canvas);
-      break;
-    }
-
-    default: {
-      // Unknown element type - try to render children anyway
-      console.warn(`[Render] Unknown element type: ${type}`);
-      await drawChildren(element, layout, canvas);
-    }
-  }
-}
-
-/** Draw an element's children; layout.children has one entry per child. */
-async function drawChildren(
-  element: ResolvedElement,
-  layout: LayoutResult,
-  canvas: Canvas,
-): Promise<void> {
-  for (let i = 0; i < element.children.length; i++) {
-    await drawElement(element.children[i], layout.children[i], canvas);
   }
 }
 

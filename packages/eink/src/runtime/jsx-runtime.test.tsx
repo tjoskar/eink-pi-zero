@@ -18,9 +18,9 @@ test("jsx with null props gives empty props", () => {
   expect(jsx("text", null)).toEqual({ type: "text", props: {} });
 });
 
-test("Fragment is an element of type fragment holding the children", () => {
+test("Fragment is a view holding the children", () => {
   expect(Fragment({ children: ["a", "b"] })).toEqual({
-    type: "fragment",
+    type: "view",
     props: { children: ["a", "b"] },
   });
 });
