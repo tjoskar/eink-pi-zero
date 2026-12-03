@@ -7,25 +7,19 @@
  * Dashboard renders, so it appears and clears at the next scheduled render.
  * The footer (`components/last-update.tsx`) draws it.
  */
-import { createState } from "@tjoskar/eink";
-
 /** Home Assistant's birth (`online`) and last-will (`offline`) topic. */
 export const HA_STATUS_TOPIC = "homeassistant/status";
 
 /** How long the broker may be unreachable before the mark shows. */
 const BROKER_GRACE_MS = 5 * 60_000;
 
-const connectionState = createState({
-  /** When the broker was last lost; undefined while connected or not yet tried. */
-  brokerLostAt: undefined as Date | undefined,
-  haOffline: false,
-});
+/** When the broker was last lost; undefined while connected or not yet tried. */
+let brokerLostAt: Date | undefined;
+let haOffline = false;
 
 /** The broker connection was lost, or not made yet. Repeats keep the first time. */
 export function brokerLost(now = new Date()): void {
-  const state = connectionState.get();
-  if (state.brokerLostAt) return;
-  connectionState.set({ ...state, brokerLostAt: now });
+  brokerLostAt ??= now;
 }
 
 /**
@@ -35,7 +29,8 @@ export function brokerLost(now = new Date()): void {
  * sent again right after the subscribe.
  */
 export function brokerConnected(): void {
-  connectionState.set({ brokerLostAt: undefined, haOffline: false });
+  brokerLostAt = undefined;
+  haOffline = false;
 }
 
 /**
@@ -43,11 +38,10 @@ export function brokerConnected(): void {
  * payload (`online`) clears it.
  */
 export function setHaStatus(payload: string): void {
-  connectionState.set({ ...connectionState.get(), haOffline: payload.toLowerCase() === "offline" });
+  haOffline = payload.toLowerCase() === "offline";
 }
 
 export function isOffline(now = new Date()): boolean {
-  const { brokerLostAt, haOffline } = connectionState.get();
   if (haOffline) return true;
   return brokerLostAt !== undefined && now.getTime() - brokerLostAt.getTime() > BROKER_GRACE_MS;
 }

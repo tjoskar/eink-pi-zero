@@ -3,13 +3,18 @@
  * hardware directly (`driver/`); in mock mode (MOCK=1) a render writes
  * preview.png and the 'b' key presses every button.
  *
- * Every render is a full refresh that ends with the panel in deep sleep and
- * its power off. Renders never overlap, and a refresh guard keeps a buggy
- * app from wearing out the panel (see `RefreshLimits`).
+ * A frame goes through two stages, each one at a time: it is built (the JSX
+ * rendered to a panel-sized canvas), then drawn. The frame handed to the draw
+ * stage last is always the newest one asked for, and the draw stage draws
+ * only the latest frame waiting for it. Every draw is a full refresh that
+ * ends with the panel in deep sleep and its power off, and a refresh guard
+ * keeps a buggy app from wearing out the panel (see `RefreshLimits`).
  */
 import { clock } from "./clock.ts";
 import { IS_MOCK } from "./env.ts";
 import { Canvas, type RenderMode } from "./canvas/napi-canvas.ts";
+import { render } from "./render.ts";
+import type { JSXElement } from "./runtime/types.ts";
 import { HEIGHT, WIDTH } from "./driver/epd.ts";
 import { createMockPanel } from "./driver/mock-panel.ts";
 import type { Frame, Panel } from "./driver/panel.ts";
@@ -36,22 +41,93 @@ export const DEFAULT_REFRESH_LIMITS: RefreshLimits = { minGapMs: 2000, perMinute
 /** Exit code after a render loop (EX_TEMPFAIL). The unit sets RestartPreventExitStatus=75. */
 export const REFRESH_LOOP_EXIT_CODE = 75;
 
+/**
+ * After a signal and the cleanup, how long the process may take to end by
+ * itself (the app closing its connections once `stopped` resolves) before
+ * the signal is raised again.
+ */
+export const STOP_GRACE_MS = 5_000;
+
 export interface HardwareOptions {
+  /**
+   * Required: how the app's frames reach the panel, `mono` or `gray4` (see
+   * `RenderMode`). Every frame from `show()` is built in this mode.
+   */
+  mode: RenderMode;
   /** Override some of `DEFAULT_REFRESH_LIMITS`. */
   refreshLimits?: Partial<RefreshLimits>;
 }
 
-/** Returned by `initHardware`. Use with `await using`. */
-export interface HardwareHandle extends AsyncDisposable {
+/**
+ * The panel, buttons and LEDs, from `initHardware()`. Use with `await using`.
+ * Its functions can be passed on as callbacks (`clear: hardware.clear`).
+ * Write your own object of this type to test app code without hardware.
+ *
+ * The Framework logs every frame that fails to build or draw. The promises
+ * `show()`, `render()` and `clear()` return reject too, for an app that wants
+ * to act on it, but an app may ignore them.
+ */
+export interface Hardware extends AsyncDisposable {
+  /**
+   * Show a frame: build it (render the element to an 800x480 canvas in the
+   * render mode from `initHardware()`), then draw it on the panel. Call it
+   * whenever what the app shows changed. Builds run one at a time, so the
+   * frame drawn last is always from the last call: a `show()` during a build
+   * replaces any frame still waiting to be built and is built once that build
+   * ends. A build never waits for the draw.
+   *
+   * Resolves once this frame, or a newer one that replaced it, has been
+   * drawn. Rejects if its build or draw fails.
+   *
+   * ```tsx
+   * hardware.show(<App presses={presses} />);
+   * ```
+   */
+  show: (frame: JSXElement) => Promise<void>;
+  /**
+   * Draw a canvas you built yourself (`new Canvas(800, 480, { mode })` and
+   * `render()`, or `canvas.ctx`), in the canvas's own render mode. What the
+   * canvas shows now is drawn, even if it changes while it waits. It takes its
+   * turn after a `show()` still being built. Resolves like `show()`.
+   */
+  render: (canvas: Canvas) => Promise<void>;
+  /**
+   * Clear the panel: a white mono full refresh (normal init), logged as
+   * `(clear)`. Counts as a render for the refresh guard. A Clear that has to
+   * wait is never replaced by a frame: it is drawn first, then the latest
+   * frame, so a Clear asked for before a `show()` is drawn before its frame.
+   */
+  clear: () => Promise<void>;
+  /** Set the LED on `pin`: on, off, or blink until the next call. */
+  setLed: (pin: number, state: boolean | "blink") => void;
+  /** Call `callback` on every press of the button on `pin` (to ground; pull-up and debounce built in). */
+  onButtonPress: (pin: number, callback: ButtonCallback) => void;
   /** Same as disposing: waits for a running render's deep sleep, then releases everything. */
-  cleanup(): Promise<void>;
+  cleanup: () => Promise<void>;
+  /**
+   * Resolves when the app should stop: on SIGINT, SIGTERM or SIGHUP, or once
+   * `cleanup()` is called. A long-running app awaits it, then closes what it
+   * opened. On a signal the Framework cleans up by itself, then gives the
+   * process `STOP_GRACE_MS` to end; if something still keeps it alive, the
+   * signal is raised again, so the process always ends.
+   *
+   * ```tsx
+   * await using hardware = await initHardware({ mode: "mono" });
+   * hardware.show(<App />);
+   * await hardware.stopped;
+   * ```
+   */
+  stopped: Promise<void>;
 }
 
-/** What `Hardware` needs from a panel: the real `Panel` or the mock one. */
+/** What `HardwareController` needs from a panel: the real `Panel` or the mock one. */
 export type PanelApi = Pick<Panel, "render" | "setLed" | "watchButton" | "release">;
 
-/** What an app asked for: a canvas as it was at the call, or a Clear. */
-type Request = { kind: "canvas"; png: Uint8Array; mode: RenderMode } | { kind: "clear" };
+/** A built frame: a canvas as it was when it was handed over. */
+type Built = { kind: "canvas"; png: Uint8Array; mode: RenderMode };
+
+/** What the draw stage draws: a built frame or a Clear. */
+type Request = Built | { kind: "clear" };
 
 /** How often to use normal init instead of fast, counted in renders. */
 const NORMAL_INIT_INTERVAL = 6;
@@ -70,11 +146,25 @@ interface Pending {
   waiters: Waiter[];
 }
 
-class Hardware {
+/** A frame not built yet (or built already, by the app), and everyone waiting for it. */
+interface Unbuilt {
+  frame: JSXElement | Built;
+  waiters: Waiter[];
+}
+
+class HardwareController {
   readonly #panel: PanelApi;
+  readonly #mode: RenderMode;
   readonly #limits: RefreshLimits;
   readonly #stopping = new AbortController();
   #stopped: Promise<void> | null = null;
+  /** `Hardware.stopped`: resolves on a signal or when cleanup starts. */
+  readonly stopAsked = Promise.withResolvers<void>();
+
+  /** The next frame to build: the latest one asked for during a build. */
+  #unbuilt: Unbuilt | null = null;
+  /** True while the build loop runs; cleared synchronously when it ends. */
+  #isBuilding = false;
 
   /** Not drawn yet, in order: at most one Clear, then at most one canvas (the latest). */
   #queue: Pending[] = [];
@@ -89,26 +179,86 @@ class Hardware {
   readonly #signalHandlers = new Map<NodeJS.Signals, () => void>();
   readonly #onExit = () => this.#panel.release();
 
-  constructor(panel: PanelApi, limits: RefreshLimits) {
+  constructor(panel: PanelApi, mode: RenderMode, limits: RefreshLimits) {
     this.#panel = panel;
+    this.#mode = mode;
     this.#limits = limits;
     // Last resort on any exit (also an uncaught error): drop power, no deep sleep.
     process.on("exit", this.#onExit);
     for (const signal of SIGNALS) {
       const handler = () => {
-        // Prepended, so app listeners have not run yet and are still counted.
-        const appHandlesSignal = process.listenerCount(signal) > 1;
+        console.log(`[hardware] ${signal}: stopping`);
         void this.stop().then(() => {
-          // Nobody else handles it: re-raise now that our handler is gone.
-          if (!appHandlesSignal) process.kill(process.pid, signal);
+          // Our handler is gone, so raised again the signal ends the process.
+          // Unref'd: a process that ends by itself in time ends at once.
+          setTimeout(() => process.kill(process.pid, signal), STOP_GRACE_MS).unref();
         });
       };
       this.#signalHandlers.set(signal, handler);
-      process.prependListener(signal, handler);
+      process.on(signal, handler);
     }
   }
 
-  render(request: Request): Promise<void> {
+  /** Build `frame` (unless it is built already), then draw it. */
+  show(frame: JSXElement | Built): Promise<void> {
+    if (this.#stopping.signal.aborted) {
+      return Promise.reject(new Error("[hardware] already cleaned up"));
+    }
+    return new Promise((resolve, reject) => {
+      const waiter = { resolve, reject };
+      if (this.#unbuilt) {
+        this.#unbuilt.frame = frame;
+        this.#unbuilt.waiters.push(waiter);
+      } else {
+        this.#unbuilt = { frame, waiters: [waiter] };
+      }
+      if (!this.#isBuilding) void this.#buildLoop();
+    });
+  }
+
+  /**
+   * The one place frames are built and handed to the draw stage, one at a
+   * time and in the order they were asked for, so the frame handed over last
+   * is always the newest (two overlapping builds could finish out of order).
+   * A build never waits for the draw: a frame built while the panel draws
+   * replaces any frame still waiting to be drawn. A frame built already (a
+   * canvas from `render()`) is handed over without waiting for anything when
+   * no build runs.
+   */
+  async #buildLoop(): Promise<void> {
+    this.#isBuilding = true;
+    try {
+      while (this.#unbuilt) {
+        const { frame, waiters } = this.#unbuilt;
+        this.#unbuilt = null;
+        let built: Built;
+        try {
+          built = "png" in frame ? frame : await this.#build(frame);
+        } catch (err) {
+          console.error("[hardware] Failed to build the frame:", err);
+          for (const w of waiters) w.reject(err);
+          continue;
+        }
+        this.request(built).then(
+          () => waiters.forEach((w) => w.resolve()),
+          (err: unknown) => waiters.forEach((w) => w.reject(err)),
+        );
+      }
+    } finally {
+      // In the same tick as the loop's last check, like #drawLoop.
+      this.#isBuilding = false;
+    }
+  }
+
+  /** A panel-sized canvas in the app's render mode, with `element` rendered on it. */
+  async #build(element: JSXElement): Promise<Built> {
+    const canvas = new Canvas(WIDTH, HEIGHT, { mode: this.#mode });
+    await render(element, canvas);
+    return { kind: "canvas", png: canvas.toPng(), mode: canvas.mode };
+  }
+
+  /** Hand a built frame or a Clear to the draw stage. */
+  request(request: Request): Promise<void> {
     if (this.#stopping.signal.aborted) {
       return Promise.reject(new Error("[hardware] already cleaned up"));
     }
@@ -156,6 +306,9 @@ class Hardware {
           this.#renderCount++;
           for (const w of waiters) w.resolve();
         } catch (err) {
+          if (!signal.aborted) {
+            console.error(`[hardware] Render #${this.#renderCount} failed (${label}):`, err);
+          }
           for (const w of waiters) w.reject(err);
         } finally {
           this.#lastRenderEnd = clock.now();
@@ -241,8 +394,13 @@ class Hardware {
   stop(): Promise<void> {
     this.#stopped ??= (async () => {
       console.log("[hardware] Cleaning up...");
+      this.stopAsked.resolve();
       this.#stopping.abort(new Error("[hardware] render stopped: cleaning up"));
-      const notDrawn = this.#queue.flatMap((p) => p.waiters);
+      const notDrawn = [
+        ...(this.#unbuilt?.waiters ?? []),
+        ...this.#queue.flatMap((p) => p.waiters),
+      ];
+      this.#unbuilt = null;
       this.#queue = [];
       for (const w of notDrawn)
         w.reject(new Error("[hardware] cleaned up before the frame was drawn"));
@@ -250,30 +408,31 @@ class Hardware {
       this.#panel.release();
       process.off("exit", this.#onExit);
       for (const [signal, handler] of this.#signalHandlers) process.off(signal, handler);
-      if (hardware === this) hardware = null;
+      if (active === this) active = null;
     })();
     return this.#stopped;
   }
 }
 
-let hardware: Hardware | null = null;
-
-function current(): Hardware {
-  if (!hardware) throw new Error("[hardware] call initHardware() first");
-  return hardware;
-}
+/** The one controller of this process: the GPIO lines can only be held once. */
+let active: HardwareController | null = null;
 
 /**
  * Take the panel, buttons and LEDs. Fails if another process holds the GPIO
- * lines. Cleans up on SIGINT, SIGTERM and SIGHUP too (and re-raises the
- * signal if the app does not handle it).
+ * lines, or if this process already has them (until `cleanup()`). Cleans up
+ * on SIGINT, SIGTERM and SIGHUP by itself (see `Hardware.stopped`).
  *
- * ```ts
- * await using hardware = await initHardware();
+ * ```tsx
+ * await using hardware = await initHardware({ mode: "mono" });
+ * await hardware.show(<App />);
  * ```
  */
-export async function initHardware(options: HardwareOptions = {}): Promise<HardwareHandle> {
-  if (hardware) throw new Error("[hardware] initHardware() was already called");
+export async function initHardware(options: HardwareOptions): Promise<Hardware> {
+  if (active) throw new Error("[hardware] initHardware() was already called");
+  const mode = options?.mode;
+  if (mode !== "mono" && mode !== "gray4") {
+    throw new Error(`[hardware] mode must be "mono" or "gray4", got ${mode}`);
+  }
   const limits = { ...DEFAULT_REFRESH_LIMITS, ...options.refreshLimits };
   let panel: PanelApi;
   if (IS_MOCK) {
@@ -283,45 +442,38 @@ export async function initHardware(options: HardwareOptions = {}): Promise<Hardw
     const { Panel } = await import("./driver/panel.ts");
     panel = new Panel();
   }
-  const hw = new Hardware(panel, limits);
-  hardware = hw;
-  console.log("[hardware] Ready");
-  return { cleanup: () => hw.stop(), [Symbol.asyncDispose]: () => hw.stop() };
+  const hw = new HardwareController(panel, mode, limits);
+  active = hw;
+  console.log(`[hardware] Ready (${mode})`);
+  return {
+    show: (frame) => mayBeIgnored(hw.show(frame)),
+    render: (canvas) => {
+      // Before the refresh guard, so a bad frame never waits or counts as a render.
+      if (canvas.width !== WIDTH || canvas.height !== HEIGHT) {
+        const error = new Error(
+          `[hardware] the canvas is ${canvas.width}x${canvas.height}, the panel is ${WIDTH}x${HEIGHT}`,
+        );
+        console.error(error.message);
+        return mayBeIgnored(Promise.reject(error));
+      }
+      // Captured as the canvas is at the call.
+      return mayBeIgnored(hw.show({ kind: "canvas", png: canvas.toPng(), mode: canvas.mode }));
+    },
+    clear: () => mayBeIgnored(hw.request({ kind: "clear" })),
+    setLed: (pin, state) => hw.setLed(pin, state),
+    onButtonPress: (pin, callback) => hw.onButtonPress(pin, callback),
+    cleanup: () => hw.stop(),
+    stopped: hw.stopAsked.promise,
+    [Symbol.asyncDispose]: () => hw.stop(),
+  };
 }
 
 /**
- * Render an 800x480 canvas to the panel, in the canvas's render mode. What the
- * canvas shows now is drawn, even if it changes while the render waits.
- * Resolves once this frame, or a newer one that replaced it while waiting,
- * has been drawn.
+ * `promise`, marked as handled: the Framework has logged its failure already,
+ * so an app that ignores it gets no unhandled rejection. Awaiting it still
+ * throws.
  */
-export async function renderToDisplay(canvas: Canvas): Promise<void> {
-  // Before the refresh guard, so a bad frame never waits or counts as a render.
-  if (canvas.width !== WIDTH || canvas.height !== HEIGHT) {
-    throw new Error(
-      `[hardware] the canvas is ${canvas.width}x${canvas.height}, the panel is ${WIDTH}x${HEIGHT}`,
-    );
-  }
-  // No await before this line: the canvas is captured as it is at the call.
-  return current().render({ kind: "canvas", png: canvas.toPng(), mode: canvas.mode });
-}
-
-/**
- * Clear the panel: a white mono full refresh (normal init), logged as
- * `(clear)`. Counts as a render for the refresh guard. A Clear that has to
- * wait is never replaced by a later `renderToDisplay()`: it is drawn first,
- * then the latest canvas.
- */
-export async function clearDisplay(): Promise<void> {
-  return current().render({ kind: "clear" });
-}
-
-/** Call `callback` on every press of the button on `pin` (to ground; pull-up and debounce built in). */
-export async function onButtonPress(pin: number, callback: ButtonCallback): Promise<void> {
-  current().onButtonPress(pin, callback);
-}
-
-/** Set the LED on `pin`: on, off, or blink until the next call. */
-export async function setLed(pin: number, state: boolean | "blink"): Promise<void> {
-  current().setLed(pin, state);
+function mayBeIgnored(promise: Promise<void>): Promise<void> {
+  promise.catch(() => {});
+  return promise;
 }

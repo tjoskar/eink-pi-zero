@@ -1,7 +1,7 @@
-import { beforeAll, test } from "vitest";
-import { registerFont, registerIconFont, fontPath } from "@tjoskar/eink";
+import { test } from "vitest";
+import { Canvas, render } from "@tjoskar/eink";
 import { assertSnapshot } from "../../test/snapshot-utils.ts";
-import { renderApp, type DeviceState } from "./app.tsx";
+import { App, type DeviceState } from "./app.tsx";
 
 const DEVICES: DeviceState[] = [
   { label: "Washing Machine", icon: "local_laundry_service", on: true },
@@ -10,10 +10,12 @@ const DEVICES: DeviceState[] = [
   { label: "Bike Charger", icon: "electric_bike", on: false },
 ];
 
-beforeAll(() => {
-  registerFont(fontPath("noto-sans-regular.ttf"), "Noto Sans");
-  registerIconFont();
-});
+/** The app as `hardware.show()` builds it: 800x480 in mono. */
+async function renderApp(devices: DeviceState[]): Promise<Canvas> {
+  const canvas = new Canvas(800, 480, { mode: "mono" });
+  await render(<App devices={devices} />, canvas);
+  return canvas;
+}
 
 test("device status renders with mixed on/off states", async () => {
   const actualPng = (await renderApp(DEVICES)).toPng();

@@ -1,12 +1,8 @@
-import { test, expect, beforeAll } from "vitest";
-import { Canvas, render, registerIconFont, Icon } from "../mod.ts";
+import { test, expect } from "vitest";
+import { Canvas, render, Icon } from "../mod.ts";
 import { ICON_FONT_FAMILY } from "../canvas/register-font.ts";
 import { ICON_CODEPOINTS } from "./icons-name.ts";
 import type { JSXElement } from "../runtime/types.ts";
-
-beforeAll(() => {
-  registerIconFont();
-});
 
 const SIZE = 48;
 

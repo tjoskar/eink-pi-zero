@@ -16,6 +16,7 @@ import type {
 import { resolveColor, buildFontString, DEFAULT_FONT, DEFAULT_FONT_SIZE } from "./theme.ts";
 import { measureTextWidth, fitText } from "./canvas/measure-text.ts";
 import { drawLineChart } from "./components/line-chart.tsx";
+import { registerBuiltInFont } from "./canvas/register-font.ts";
 
 /**
  * An element with every function component called: only intrinsic elements
@@ -198,7 +199,9 @@ async function drawElement(
  * 2. Calculates layout for all elements
  * 3. Draws elements to the canvas
  *
- * The function is async because image loading may be asynchronous.
+ * The function is async because image loading may be asynchronous. Text
+ * without `font` is drawn in Noto Sans, which registers itself on the first
+ * render.
  *
  * @param root - The root JSX element to render
  * @param canvas - The canvas to render to
@@ -230,6 +233,8 @@ async function drawElement(
  * ```
  */
 export async function render(root: JSXElement, canvas: Canvas): Promise<void> {
+  registerBuiltInFont(DEFAULT_FONT);
+
   // Phase 1: Resolve components
   const resolved = await resolveTree(root);
   if (resolved === null) {

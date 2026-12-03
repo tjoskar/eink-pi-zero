@@ -16,6 +16,10 @@ _Avoid_: color mode, depth
 A white full refresh in mono that wipes the ghosting refreshes leave behind; the Dashboard does one before its first render each day.
 _Avoid_: wipe, reset, blank
 
+**Render scheduler**:
+The part of the Dashboard that decides when a frame is built and drawn: the first frame after the broker's retained messages, MQTT changes after a short debounce, the engine heater at once, the hourly refresh outside the night pause, and the day's Clear before its first frame. Building and drawing the frame, one build at a time, is the Framework's.
+_Avoid_: render queue, render loop, render request
+
 **Example**:
 A small, self-contained app that teaches one Framework concept; referenced by the book.
 _Avoid_: demo, sample, book code

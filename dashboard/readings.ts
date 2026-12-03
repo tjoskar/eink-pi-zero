@@ -5,8 +5,6 @@
  * A Reading never triggers a render; the latest value shows at the next
  * scheduled render.
  */
-import { createState } from "@tjoskar/eink";
-
 const READING_PREFIX = "controlpanel/reading/";
 export const READING_TOPICS = `${READING_PREFIX}#`;
 export const OUTDOOR_TEMPERATURE_TOPIC = `${READING_PREFIX}outdoor_temperature`;
@@ -24,7 +22,13 @@ export const LAUNDRY_ROOM_TOPICS = roomTopics("laundry_room");
 export const ATTIC_TOPICS = roomTopics("attic");
 export const FOOD_CELLAR_TOPICS = roomTopics("food_cellar");
 
-export const readingsState = createState(new Map<string, number>());
+/** The latest value of each Reading, by topic. */
+const readings = new Map<string, number>();
+
+/** Forget every Reading (for tests). */
+export function clearReadings(): void {
+  readings.clear();
+}
 
 export function isReadingTopic(topic: string): boolean {
   return topic.startsWith(READING_PREFIX);
@@ -36,15 +40,13 @@ export function isReadingTopic(topic: string): boolean {
  */
 export function setReading(topic: string, payload: string): void {
   const value = Number(payload);
-  const readings = new Map(readingsState.get());
   if (payload.trim() === "" || !Number.isFinite(value)) {
     readings.delete(topic);
   } else {
     readings.set(topic, value);
   }
-  readingsState.set(readings);
 }
 
 export function getReading(topic: string): number | undefined {
-  return readingsState.get().get(topic);
+  return readings.get(topic);
 }

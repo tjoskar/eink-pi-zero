@@ -1,11 +1,6 @@
-import { test, expect, beforeAll, vi } from "vitest";
-import { Canvas, render, registerFont, registerIconFont, fontPath, Icon } from "./mod.ts";
+import { test, expect, vi } from "vitest";
+import { Canvas, render, Icon } from "./mod.ts";
 import type { JSXElement } from "./runtime/types.ts";
-
-beforeAll(() => {
-  registerFont(fontPath("noto-sans-regular.ttf"), "Noto Sans");
-  registerIconFont();
-});
 
 /** Columns (x) in row y that are darker than mid-grey. */
 function darkColumns(canvas: Canvas, y: number): number[] {

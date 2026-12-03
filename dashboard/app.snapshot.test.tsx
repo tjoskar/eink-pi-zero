@@ -1,12 +1,5 @@
 import { afterAll, beforeAll, beforeEach, test, vi } from "vitest";
-import {
-  registerFont,
-  registerIconFont,
-  setRequest,
-  setCacheStore,
-  memoryCacheStore,
-  fontPath,
-} from "@tjoskar/eink";
+import { Canvas, render, setRequest, setCacheStore, memoryCacheStore } from "@tjoskar/eink";
 import type { RequestFn } from "@tjoskar/eink";
 import {
   MOCK_SMHI_RESPONSE,
@@ -16,15 +9,15 @@ import {
 import { MOCK_SMHI_WARNINGS, warningsOverTheHouse } from "./__fixtures__/smhi-warnings.ts";
 import { assertSnapshot } from "../test/snapshot-utils.ts";
 import { overrideConfig } from "./config.ts";
-import { renderApp } from "./app.tsx";
-import { setConfirmedState, setEndTime } from "./components/devices/devices-data.ts";
+import { App } from "./app.tsx";
+import { type Devices, createDevices } from "./components/devices/devices-data.ts";
 import {
   ATTIC_TOPICS,
   FOOD_CELLAR_TOPICS,
   LAUNDRY_ROOM_TOPICS,
   LIVING_ROOM_TOPICS,
   OUTDOOR_TEMPERATURE_TOPIC,
-  readingsState,
+  clearReadings,
   setReading,
 } from "./readings.ts";
 import { setHaStatus } from "./offline.ts";
@@ -63,9 +56,6 @@ beforeAll(() => {
     weatherLat: "59.3293",
     weatherLon: "18.0686",
   });
-  registerFont(fontPath("noto-sans-regular.ttf"), "Noto Sans");
-  registerIconFont();
-
   restoreRequest = setRequest(mockFetch);
 });
 
@@ -74,16 +64,26 @@ afterAll(() => {
   vi.useRealTimers();
 });
 
+let devices: Devices;
+
+/** The Dashboard as `hardware.show(<App devices={devices} />)` builds it: 800x480 in gray4. */
+async function renderApp(): Promise<Canvas> {
+  const canvas = new Canvas(800, 480, { mode: "gray4" });
+  await render(<App devices={devices} />, canvas);
+  return canvas;
+}
+
 /** Every Device on, every End time slot in use and every Reading set: the fullest layout. */
 function setFullState(): void {
-  readingsState.set(new Map());
+  clearReadings();
+  devices = createDevices({ publish() {}, setLed() {}, render() {} });
   // Every End time slot in use: the column at its tallest.
   for (const device of ["washing_machine", "dryer", "dishwasher", "printer", "engine_heater"]) {
-    setConfirmedState(`controlpanel/statechange/${device}`, true);
+    devices.message(`controlpanel/statechange/${device}`, "on");
   }
-  setEndTime("controlpanel/end_time/dryer", "2026-03-07T14:50:00Z");
-  setEndTime("controlpanel/end_time/dishwasher", "2026-03-07T15:05:00Z");
-  setEndTime("controlpanel/end_time/printer", "2026-03-07T17:20:00Z");
+  devices.message("controlpanel/end_time/dryer", "2026-03-07T14:50:00Z");
+  devices.message("controlpanel/end_time/dishwasher", "2026-03-07T15:05:00Z");
+  devices.message("controlpanel/end_time/printer", "2026-03-07T17:20:00Z");
 
   setReading(OUTDOOR_TEMPERATURE_TOPIC, "4.2");
   const readings: [string, string][] = [
@@ -121,7 +121,7 @@ test("home dashboard with the Offline mark", async () => {
 });
 
 test("home dashboard with no Readings received yet", async () => {
-  readingsState.set(new Map());
+  clearReadings();
   assertSnapshot((await renderApp()).toPng(), "home-dashboard-no-readings");
 });
 

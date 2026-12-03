@@ -17,27 +17,12 @@
  * Run in dev/mock mode:
  *   WEATHER_API_KEY=xxx pnpm --filter fetch-example-openweather dev
  */
+import { initHardware } from "@tjoskar/eink";
+import { App } from "./app.tsx";
 
-import { renderApp } from "./app.tsx";
-import {
-  renderToDisplay,
-  registerFont,
-  registerIconFont,
-  initHardware,
-  fontPath,
-} from "@tjoskar/eink";
+await using hardware = await initHardware({ mode: "mono" });
 
-async function main(): Promise<void> {
-  registerFont(fontPath("noto-sans-regular.ttf"), "Noto Sans");
-  registerIconFont();
-
-  console.log("Fetching weather data and rendering...");
-  const canvas = await renderApp();
-
-  console.log("Sending to display...");
-  await using _hardware = await initHardware();
-  await renderToDisplay(canvas);
-  console.log("Done.");
-}
-
-await main();
+// <App> is an async component: it fetches the weather while the frame is built.
+console.log("Fetching weather data and rendering...");
+await hardware.show(<App />);
+console.log("Done.");

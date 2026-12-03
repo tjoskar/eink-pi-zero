@@ -1,6 +1,6 @@
 /**
  * The rooms of the climate block, from Readings. Every value is read from
- * `readingsState` at render time, so a Reading shows at the next scheduled
+ * `getReading()` at render time, so a Reading shows at the next scheduled
  * render.
  */
 import {

@@ -1,23 +1,9 @@
 /**
  * Font Registration
  *
- * Provides functions for registering custom fonts with the canvas.
- * Fonts must be registered before creating a canvas that uses them.
- *
- * @example Basic usage
- * ```typescript
- * import { registerFont, registerIconFont } from "./mod.ts";
- *
- * // Register a font that ships with the Framework
- * registerFont(fontPath("noto-sans-regular.ttf"), "Noto Sans");
- *
- * // Register the Material Icons font
- * registerIconFont();
- *
- * // Now you can use these fonts in your JSX:
- * // <text size={24} font="Noto Sans">Hello</text>
- * // <Icon name="home" size={32} />
- * ```
+ * The default font (Noto Sans) and the icon font (Material Icons) register
+ * themselves: Noto Sans before the first `render()`, Material Icons the first
+ * time an `<Icon>` is used. Register any other font before rendering with it.
  *
  * @example Registering multiple weights
  * ```typescript
@@ -34,6 +20,7 @@ import { GlobalFonts } from "@napi-rs/canvas";
 import * as path from "node:path";
 import * as fs from "node:fs";
 import { FONT_DIR } from "../assets/paths.ts";
+import { DEFAULT_FONT } from "../theme.ts";
 
 /** Name of the icon font family */
 export const ICON_FONT_FAMILY = "Material Icons";
@@ -41,12 +28,21 @@ export const ICON_FONT_FAMILY = "Material Icons";
 /** Default path to the Material Icons font that ships with the Framework */
 const DEFAULT_ICON_FONT_PATH = fontPath("material-icons.woff");
 
+/** The fonts that ship with the Framework and register themselves on first use. */
+const BUILT_IN_FONTS = new Map([
+  [DEFAULT_FONT, fontPath("noto-sans-regular.ttf")],
+  [ICON_FONT_FAMILY, DEFAULT_ICON_FONT_PATH],
+]);
+
+/** Every family registered with `registerFont()`, by the app or by the Framework. */
+const registered = new Set<string>();
+
 /**
  * Path to a font that ships with the Framework (see fonts/readme.md).
  *
  * @example
  * ```typescript
- * registerFont(fontPath("noto-sans-regular.ttf"), "Noto Sans");
+ * registerFont(fontPath("titan-one-regular.ttf"), "Titan One");
  * ```
  */
 export function fontPath(file: string): string {
@@ -80,15 +76,15 @@ export function registerFont(file: string, family: string): void {
   }
 
   GlobalFonts.registerFromPath(resolvedPath, family);
+  registered.add(family);
 
   console.log(`[Fonts] Registered "${family}" from ${resolvedPath}`);
 }
 
 /**
- * Register the Material Icons font for use with the Icon component.
- *
- * This function registers the icon font with the family name "Material Icons".
- * After registration, you can use the Icon component to render icons.
+ * Register an icon font as "Material Icons", the family the Icon component
+ * draws with. Not needed for the Material Icons font that ships with the
+ * Framework: it registers itself the first time an `<Icon>` is used.
  *
  * @param file - Optional custom path to the icon font file.
  *                   Defaults to the Material Icons font that ships with the Framework
@@ -97,10 +93,6 @@ export function registerFont(file: string, family: string): void {
  *
  * @example
  * ```typescript
- * // Use default path
- * registerIconFont();
- *
- * // Or specify a custom path
  * registerIconFont("./custom/path/icons.woff");
  *
  * // Then use in JSX:
@@ -109,4 +101,14 @@ export function registerFont(file: string, family: string): void {
  */
 export function registerIconFont(file = DEFAULT_ICON_FONT_PATH): void {
   registerFont(file, ICON_FONT_FAMILY);
+}
+
+/**
+ * Register a font that ships with the Framework (Noto Sans or Material
+ * Icons) the first time it is needed, unless a font of that family was
+ * registered already. Lazily, so tests and mock mode get it too.
+ */
+export function registerBuiltInFont(family: string): void {
+  const file = BUILT_IN_FONTS.get(family);
+  if (file && !registered.has(family)) registerFont(file, family);
 }

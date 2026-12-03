@@ -16,7 +16,7 @@
  */
 
 import * as readline from "node:readline";
-import { initHardware, onButtonPress, setLed, renderToDisplay } from "../src/hardware.ts";
+import { initHardware, type Hardware } from "../src/hardware.ts";
 import { existsSync } from "node:fs";
 import { Canvas } from "../src/canvas/napi-canvas.ts";
 
@@ -36,7 +36,7 @@ Hardware Debug CLI - Commands:
 `);
 }
 
-async function handleCommand(line: string): Promise<boolean> {
+async function handleCommand(hardware: Hardware, line: string): Promise<boolean> {
   const parts = line.trim().split(/\s+/);
   const cmd = parts[0]?.toLowerCase();
 
@@ -51,7 +51,7 @@ async function handleCommand(line: string): Promise<boolean> {
           console.log("Usage: led <pin> on|off|blink");
           break;
         }
-        await setLed(pin, state === "blink" ? "blink" : state === "on");
+        hardware.setLed(pin, state === "blink" ? "blink" : state === "on");
         console.log(`✓ LED ${pin} ${state}`);
         break;
       }
@@ -62,7 +62,7 @@ async function handleCommand(line: string): Promise<boolean> {
           console.log("Usage: subscribe <pin>");
           break;
         }
-        await onButtonPress(pin, () => {
+        hardware.onButtonPress(pin, () => {
           console.log(`[event] Button pressed on pin ${pin}`);
           rl.prompt();
         });
@@ -84,7 +84,7 @@ async function handleCommand(line: string): Promise<boolean> {
         console.log(`Rendering ${path}${variant ? ` (${variant})` : ""}...`);
         const canvas = new Canvas(800, 480, { mode: variant === "gray4" ? "gray4" : "mono" });
         await canvas.drawImage(path, 0, 0, 800, 480);
-        await renderToDisplay(canvas);
+        await hardware.render(canvas);
         console.log(`✓ Rendered ${path}`);
         break;
       }
@@ -112,14 +112,15 @@ async function main(): Promise<void> {
   console.log("==================");
   console.log('Type "help" for available commands.\n');
 
-  const hardware = await initHardware();
+  // The mode is for show(); render takes each canvas in its own mode.
+  const hardware = await initHardware({ mode: "mono" });
   console.log();
 
   rl.setPrompt("hw> ");
   rl.prompt();
 
   rl.on("line", async (line) => {
-    const shouldContinue = await handleCommand(line);
+    const shouldContinue = await handleCommand(hardware, line);
     if (shouldContinue) {
       rl.prompt();
     } else {

@@ -5,7 +5,7 @@ import {
   MOCK_OPEN_METEO_UV_RESPONSE,
 } from "../../__fixtures__/mock-api-responses.ts";
 import { overrideConfig } from "../../config.ts";
-import { OUTDOOR_TEMPERATURE_TOPIC, readingsState, setReading } from "../../readings.ts";
+import { OUTDOOR_TEMPERATURE_TOPIC, clearReadings, setReading } from "../../readings.ts";
 import { getWeatherDisplayData } from "./weather-data.ts";
 
 type Responses = { smhi: unknown; uv: unknown };
@@ -54,7 +54,7 @@ beforeEach(() => {
   vi.setSystemTime(at(14, 30));
   restoreCache = setCacheStore(memoryCacheStore());
   requested.length = 0;
-  readingsState.set(new Map());
+  clearReadings();
   responses = { smhi: MOCK_SMHI_RESPONSE, uv: MOCK_OPEN_METEO_UV_RESPONSE };
 });
 

@@ -1,6 +1,6 @@
 /**
  * The Dashboard's settings, from environment variables (see `.env.example`).
- * An empty variable counts as unset. `main.ts` checks `missingConfig()` at
+ * An empty variable counts as unset. `main.tsx` checks `missingConfig()` at
  * start, so the rest of the code can rely on the required ones.
  */
 const env = process.env;

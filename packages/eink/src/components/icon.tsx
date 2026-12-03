@@ -1,17 +1,13 @@
 /**
  * Icon Component
  *
- * Renders Material Icons as text using the icon font.
- * Requires the icon font to be registered before use.
+ * Renders Material Icons as text using the icon font, which registers itself
+ * the first time an icon is used (`registerIconFont()` to use another file).
  *
  * @example
  * ```tsx
- * import { registerIconFont, Icon } from "@tjoskar/eink";
+ * import { Icon } from "@tjoskar/eink";
  *
- * // Register the font first
- * registerIconFont();
- *
- * // Then use in JSX
  * function App() {
  *   return (
  *     <view direction="row" gap={8} align="center">
@@ -23,7 +19,7 @@
  * ```
  */
 
-import { ICON_FONT_FAMILY } from "../canvas/register-font.ts";
+import { ICON_FONT_FAMILY, registerBuiltInFont } from "../canvas/register-font.ts";
 import { getIconChar } from "./icons-name.ts";
 import type { JSXElement } from "../runtime/types.ts";
 
@@ -65,6 +61,7 @@ export interface IconProps {
  * ```
  */
 export function Icon({ name, size = 24, color = "black", alignSelf }: IconProps): JSXElement {
+  registerBuiltInFont(ICON_FONT_FAMILY);
   const char = getIconChar(name);
 
   return (

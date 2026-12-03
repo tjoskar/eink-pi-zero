@@ -1,33 +1,8 @@
 /**
  * Hello World example.
  */
+import { initHardware } from "@tjoskar/eink";
 import { App } from "./app.tsx";
-import {
-  Canvas,
-  render,
-  registerFont,
-  renderToDisplay,
-  initHardware,
-  fontPath,
-} from "@tjoskar/eink";
 
-async function main(): Promise<void> {
-  // Register fonts before rendering - required for Pi Zero which has no system fonts
-  registerFont(fontPath("noto-sans-regular.ttf"), "Noto Sans");
-
-  console.log("Render Hello World");
-  const canvas = await renderApp();
-
-  console.log("Render to display");
-  await using _hardware = await initHardware();
-  await renderToDisplay(canvas);
-}
-
-async function renderApp(): Promise<Canvas> {
-  const canvas = new Canvas(800, 480, { mode: "mono" });
-  const element = <App />;
-  await render(element, canvas);
-  return canvas;
-}
-
-await main();
+await using hardware = await initHardware({ mode: "mono" });
+await hardware.show(<App />);

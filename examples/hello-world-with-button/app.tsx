@@ -7,8 +7,6 @@
  * - Button press counter
  */
 
-import { render, Canvas } from "@tjoskar/eink";
-
 export interface AppProps {
   buttonPresses: number;
   lastUpdate: Date;
@@ -71,14 +69,4 @@ export function App({ buttonPresses, lastUpdate }: AppProps) {
       </view>
     </view>
   );
-}
-
-/**
- * Render the app to a canvas.
- */
-export async function renderApp(props: AppProps): Promise<Canvas> {
-  const canvas = new Canvas(800, 480, { mode: "mono" });
-  const element = <App {...props} />;
-  await render(element, canvas);
-  return canvas;
 }
