@@ -1,8 +1,8 @@
 import { beforeEach, expect, test } from "vitest";
-import { ATTIC_TOPICS, LIVING_ROOM_TOPICS, readingsState, setReading } from "../../readings.ts";
+import { ATTIC_TOPICS, LIVING_ROOM_TOPICS, clearReadings, setReading } from "../../readings.ts";
 import { getRoomClimates } from "./climate-data.ts";
 
-beforeEach(() => readingsState.set(new Map()));
+beforeEach(() => clearReadings());
 
 test("the rooms come in grid order: Vardagsrum, Tvättstuga / Kattvind, Matkällare", () => {
   expect(getRoomClimates().map((room) => room.name)).toEqual([

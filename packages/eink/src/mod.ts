@@ -29,4 +29,3 @@ export {
   fetchJson,
   type FetchJsonOptions,
 } from "./request.ts";
-export { createState } from "./state.ts";

@@ -36,6 +36,7 @@ All notable changes to `@tjoskar/eink` are documented here. The format is based 
 
 ### Removed
 
+- **Breaking:** `createState()`: it held a value behind `get()`/`set()` and nothing more (no change notification). Use a plain variable in your module, with your own functions to change it.
 - **Breaking:** `Canvas.fillText()`, `setFont()`, `setFillColor()`, `fillRect()`, `strokeRect()`, `beginPath()`, `moveTo()`, `lineTo()`, `stroke()`, `setTextBaseline()`, `setTextAlign()`, `fill()`, `setStrokeColor()`, `setLineWidth()` and `arc()`: use the same call or property on `Canvas.ctx`, e.g. `canvas.ctx.font = …` for `canvas.setFont(…)`.
 - **Breaking:** `Canvas.create()`: use `new Canvas()` with the same arguments.
 - **Breaking:** `Canvas.clear()`: a new canvas is already white; create one per frame.

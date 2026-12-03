@@ -4,11 +4,11 @@ import {
   OUTDOOR_TEMPERATURE_TOPIC,
   getReading,
   isReadingTopic,
-  readingsState,
+  clearReadings,
   setReading,
 } from "./readings.ts";
 
-beforeEach(() => readingsState.set(new Map()));
+beforeEach(() => clearReadings());
 
 test("Reading topics are told apart from the rest", () => {
   expect(isReadingTopic("controlpanel/reading/attic_temperature")).toBe(true);

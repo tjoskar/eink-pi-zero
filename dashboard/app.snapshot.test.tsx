@@ -17,7 +17,7 @@ import {
   LAUNDRY_ROOM_TOPICS,
   LIVING_ROOM_TOPICS,
   OUTDOOR_TEMPERATURE_TOPIC,
-  readingsState,
+  clearReadings,
   setReading,
 } from "./readings.ts";
 import { setHaStatus } from "./offline.ts";
@@ -75,7 +75,7 @@ async function renderApp(): Promise<Canvas> {
 
 /** Every Device on, every End time slot in use and every Reading set: the fullest layout. */
 function setFullState(): void {
-  readingsState.set(new Map());
+  clearReadings();
   devices = createDevices({ publish() {}, setLed() {}, render() {} });
   // Every End time slot in use: the column at its tallest.
   for (const device of ["washing_machine", "dryer", "dishwasher", "printer", "engine_heater"]) {
@@ -121,7 +121,7 @@ test("home dashboard with the Offline mark", async () => {
 });
 
 test("home dashboard with no Readings received yet", async () => {
-  readingsState.set(new Map());
+  clearReadings();
   assertSnapshot((await renderApp()).toPng(), "home-dashboard-no-readings");
 });
 
