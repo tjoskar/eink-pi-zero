@@ -6,6 +6,7 @@ export {
   initHardware,
   DEFAULT_REFRESH_LIMITS,
   REFRESH_LOOP_EXIT_CODE,
+  STOP_GRACE_MS,
   type ButtonCallback,
   type Hardware,
   type HardwareOptions,

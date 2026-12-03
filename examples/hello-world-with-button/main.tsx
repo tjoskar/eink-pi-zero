@@ -7,7 +7,6 @@
  * - LED control: each press toggles the LED
  */
 import { initHardware, IS_MOCK } from "@tjoskar/eink";
-import { once } from "node:events";
 import { App } from "./app.tsx";
 
 /** GPIO pin for the button */
@@ -40,4 +39,5 @@ update();
 console.log("Application started");
 if (IS_MOCK) console.log("Mock mode: press 'b' for the button; renders go to ./preview.png");
 
-await Promise.race([once(process, "SIGINT"), once(process, "SIGTERM"), once(process, "SIGHUP")]);
+// Run until the process is asked to stop (Ctrl+C, or systemd stopping it).
+await hardware.stopped;

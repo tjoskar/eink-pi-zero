@@ -18,7 +18,6 @@
 
 import mqtt from "mqtt";
 import { initHardware } from "@tjoskar/eink";
-import { once } from "node:events";
 import { App } from "./app.tsx";
 import { DEVICES_CONFIG } from "./devices.ts";
 
@@ -84,7 +83,7 @@ client.on("error", (err) => console.error("MQTT error", err));
 client.on("offline", () => console.log("MQTT client offline"));
 client.on("reconnect", () => console.log("MQTT reconnecting..."));
 
-await Promise.race([once(process, "SIGINT"), once(process, "SIGTERM"), once(process, "SIGHUP")]);
+await hardware.stopped;
 
 // Stop what keeps the process alive, so it exits once the hardware is released
 clearTimeout(debounceTimer);

@@ -23,7 +23,6 @@ import { HA_STATUS_TOPIC, brokerConnected, brokerLost, setHaStatus } from "./off
 import { parseMessage } from "./messages.ts";
 import { createRenderScheduler } from "./render-scheduler.ts";
 import { initHardware } from "@tjoskar/eink";
-import { once } from "node:events";
 
 const ENGINE_HEATER_BUTTON_PIN = 21;
 const ENGINE_HEATER_LED_PIN = 13;
@@ -109,7 +108,7 @@ async function main(): Promise<void> {
 
   hardware.onButtonPress(ENGINE_HEATER_BUTTON_PIN, () => heater.press());
 
-  await Promise.race([once(process, "SIGINT"), once(process, "SIGTERM"), once(process, "SIGHUP")]);
+  await hardware.stopped;
 
   console.log("Shutting down...");
   renders.stop();

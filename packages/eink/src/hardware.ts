@@ -41,6 +41,13 @@ export const DEFAULT_REFRESH_LIMITS: RefreshLimits = { minGapMs: 2000, perMinute
 /** Exit code after a render loop (EX_TEMPFAIL). The unit sets RestartPreventExitStatus=75. */
 export const REFRESH_LOOP_EXIT_CODE = 75;
 
+/**
+ * After a signal and the cleanup, how long the process may take to end by
+ * itself (the app closing its connections once `stopped` resolves) before
+ * the signal is raised again.
+ */
+export const STOP_GRACE_MS = 5_000;
+
 export interface HardwareOptions {
   /**
    * Required: how the app's frames reach the panel, `mono` or `gray4` (see
@@ -97,6 +104,20 @@ export interface Hardware extends AsyncDisposable {
   onButtonPress: (pin: number, callback: ButtonCallback) => void;
   /** Same as disposing: waits for a running render's deep sleep, then releases everything. */
   cleanup: () => Promise<void>;
+  /**
+   * Resolves when the app should stop: on SIGINT, SIGTERM or SIGHUP, or once
+   * `cleanup()` is called. A long-running app awaits it, then closes what it
+   * opened. On a signal the Framework cleans up by itself, then gives the
+   * process `STOP_GRACE_MS` to end; if something still keeps it alive, the
+   * signal is raised again, so the process always ends.
+   *
+   * ```tsx
+   * await using hardware = await initHardware({ mode: "mono" });
+   * hardware.show(<App />);
+   * await hardware.stopped;
+   * ```
+   */
+  stopped: Promise<void>;
 }
 
 /** What `HardwareController` needs from a panel: the real `Panel` or the mock one. */
@@ -137,6 +158,8 @@ class HardwareController {
   readonly #limits: RefreshLimits;
   readonly #stopping = new AbortController();
   #stopped: Promise<void> | null = null;
+  /** `Hardware.stopped`: resolves on a signal or when cleanup starts. */
+  readonly stopAsked = Promise.withResolvers<void>();
 
   /** The next frame to build: the latest one asked for during a build. */
   #unbuilt: Unbuilt | null = null;
@@ -164,15 +187,15 @@ class HardwareController {
     process.on("exit", this.#onExit);
     for (const signal of SIGNALS) {
       const handler = () => {
-        // Prepended, so app listeners have not run yet and are still counted.
-        const appHandlesSignal = process.listenerCount(signal) > 1;
+        console.log(`[hardware] ${signal}: stopping`);
         void this.stop().then(() => {
-          // Nobody else handles it: re-raise now that our handler is gone.
-          if (!appHandlesSignal) process.kill(process.pid, signal);
+          // Our handler is gone, so raised again the signal ends the process.
+          // Unref'd: a process that ends by itself in time ends at once.
+          setTimeout(() => process.kill(process.pid, signal), STOP_GRACE_MS).unref();
         });
       };
       this.#signalHandlers.set(signal, handler);
-      process.prependListener(signal, handler);
+      process.on(signal, handler);
     }
   }
 
@@ -371,6 +394,7 @@ class HardwareController {
   stop(): Promise<void> {
     this.#stopped ??= (async () => {
       console.log("[hardware] Cleaning up...");
+      this.stopAsked.resolve();
       this.#stopping.abort(new Error("[hardware] render stopped: cleaning up"));
       const notDrawn = [
         ...(this.#unbuilt?.waiters ?? []),
@@ -396,8 +420,7 @@ let active: HardwareController | null = null;
 /**
  * Take the panel, buttons and LEDs. Fails if another process holds the GPIO
  * lines, or if this process already has them (until `cleanup()`). Cleans up
- * on SIGINT, SIGTERM and SIGHUP too (and re-raises the signal if the app does
- * not handle it).
+ * on SIGINT, SIGTERM and SIGHUP by itself (see `Hardware.stopped`).
  *
  * ```tsx
  * await using hardware = await initHardware({ mode: "mono" });
@@ -440,6 +463,7 @@ export async function initHardware(options: HardwareOptions): Promise<Hardware> 
     setLed: (pin, state) => hw.setLed(pin, state),
     onButtonPress: (pin, callback) => hw.onButtonPress(pin, callback),
     cleanup: () => hw.stop(),
+    stopped: hw.stopAsked.promise,
     [Symbol.asyncDispose]: () => hw.stop(),
   };
 }

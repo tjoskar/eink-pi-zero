@@ -11,6 +11,7 @@ import {
   Canvas,
   initHardware,
   REFRESH_LOOP_EXIT_CODE,
+  STOP_GRACE_MS,
   type Hardware,
   type HardwareOptions,
   type RenderMode,
@@ -451,48 +452,66 @@ test("a panel stuck BUSY fails the render after 30 s and its power goes off at o
 // --- Cleanup ---
 
 test("a signal mid-render waits for the current step, then sleeps the panel and releases everything", async () => {
-  const appListener = vi.fn();
-  process.on("SIGTERM", appListener);
-  try {
-    const hardware = await init();
-    hardware.setLed(LED, true);
-    kernel.busyAfter.set(0x04, 500); // power on takes a while
-    const render = hardware.render(WHITE);
-    render.catch(() => {});
-    await runUntil(() => kernel.log.some((op) => op.op === "get" && op.line === BUSY));
+  const hardware = await init();
+  hardware.setLed(LED, true);
+  kernel.busyAfter.set(0x04, 500); // power on takes a while
+  const render = hardware.render(WHITE);
+  await runUntil(() => kernel.log.some((op) => op.op === "get" && op.line === BUSY));
 
-    process.emit("SIGTERM"); // cleanup is up to the hardware's own handler
-    await runUntil(() => kernel.requested.size === 0);
+  process.emit("SIGTERM");
+  await runUntil(() => kernel.requested.size === 0);
 
-    await expect(render).rejects.toThrow(/render stopped/);
-    // Init ran to its end, no refresh started, then deep sleep. Never interleaved.
-    expect(commands(kernel.log)).toEqual([
-      0x06, 0x01, 0x04, 0x00, 0x61, 0x15, 0x50, 0x60, 0x50, 0x02, 0x07,
-    ]);
-    expect([kernel.levels.get(PWR), kernel.levels.get(RST), kernel.levels.get(DC)]).toEqual([
-      0, 0, 0,
-    ]);
-    expect(kernel.levels.get(LED)).toBe(0);
-    expect(kernel.requested.size).toBe(0);
-    expect(kill).not.toHaveBeenCalled(); // the app handles SIGTERM itself
-  } finally {
-    process.off("SIGTERM", appListener);
-  }
+  await expect(render).rejects.toThrow(/render stopped/);
+  // Init ran to its end, no refresh started, then deep sleep. Never interleaved.
+  expect(commands(kernel.log)).toEqual([
+    0x06, 0x01, 0x04, 0x00, 0x61, 0x15, 0x50, 0x60, 0x50, 0x02, 0x07,
+  ]);
+  expect([kernel.levels.get(PWR), kernel.levels.get(RST), kernel.levels.get(DC)]).toEqual([
+    0, 0, 0,
+  ]);
+  expect(kernel.levels.get(LED)).toBe(0);
+  expect(kernel.requested.size).toBe(0);
 });
 
-test("a signal the app does not handle is raised again after cleanup", async () => {
-  const others = process.rawListeners("SIGHUP") as (() => void)[];
-  process.removeAllListeners("SIGHUP");
-  try {
-    await init();
-    process.emit("SIGHUP");
-    await runUntil(() => kill.mock.calls.length > 0);
-    expect(kill).toHaveBeenCalledWith(process.pid, "SIGHUP");
-    expect(kernel.requested.size).toBe(0);
-    expect(process.listenerCount("SIGHUP")).toBe(0);
-  } finally {
-    for (const listener of others) process.on("SIGHUP", listener);
-  }
+test("stopped resolves at a signal, before the cleanup that follows has ended", async () => {
+  const hardware = await init();
+  let stopped = false;
+  void hardware.stopped.then(() => (stopped = true));
+  kernel.busyAfter.set(0x12, 3_000);
+  hardware.render(WHITE).catch(() => {});
+  await runUntil(() => kernel.log.some((op) => op.op === "spi" && op.bytes[0] === 0x12));
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(stopped).toBe(false);
+
+  process.emit("SIGINT");
+  await vi.advanceTimersByTimeAsync(0);
+  expect(stopped).toBe(true);
+  expect(kernel.requested.size).toBeGreaterThan(0); // the refresh is still running
+  await runUntil(() => kernel.requested.size === 0);
+});
+
+test("stopped resolves on cleanup() too", async () => {
+  const hardware = await init();
+  const cleanedUp = hardware.cleanup();
+  await expect(hardware.stopped).resolves.toBeUndefined();
+  await run(cleanedUp);
+  expect(kill).not.toHaveBeenCalled(); // no signal, nothing to raise
+});
+
+test("after a signal and cleanup, the process gets STOP_GRACE_MS to end, then the signal is raised again", async () => {
+  const listenersBefore = process.listenerCount("SIGHUP");
+  await init();
+  expect(process.listenerCount("SIGHUP")).toBe(listenersBefore + 1);
+
+  process.emit("SIGHUP");
+  await runUntil(() => kernel.requested.size === 0);
+  expect(process.listenerCount("SIGHUP")).toBe(listenersBefore); // our handler is gone
+
+  await vi.advanceTimersByTimeAsync(STOP_GRACE_MS - 100);
+  expect(kill).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(100);
+  expect(kill).toHaveBeenCalledWith(process.pid, "SIGHUP");
+  expect(STOP_GRACE_MS).toBe(5_000);
 });
 
 test("on process exit mid-render, power, RST, DC and LEDs go low at once", async () => {
