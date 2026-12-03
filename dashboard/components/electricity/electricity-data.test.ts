@@ -1,29 +1,8 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
-import { setRequest, type RequestFn } from "@tjoskar/eink";
+import { memoryCacheStore, setCacheStore, setRequest, type RequestFn } from "@tjoskar/eink";
 import { MOCK_TIBBER_RESPONSE } from "../../__fixtures__/mock-api-responses.ts";
 import { overrideConfig } from "../../config.ts";
-import { getElectricityData, isPriceCacheFresh, processResponse } from "./electricity-api.ts";
-
-// The cache lives in memory: each test starts empty, and a test can fill it.
-const { cacheFiles, isCache } = vi.hoisted(() => ({
-  cacheFiles: new Map<string, string>(),
-  isCache: (path: unknown) => typeof path === "string" && path.includes(".cache"),
-}));
-vi.mock("node:fs", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("node:fs")>();
-  return {
-    ...actual,
-    mkdirSync: (path: string, ...rest: any[]) =>
-      isCache(path) ? undefined : (actual.mkdirSync as any)(path, ...rest),
-    existsSync: (path: string) => (isCache(path) ? cacheFiles.has(path) : actual.existsSync(path)),
-    readFileSync: (path: string, ...rest: any[]) =>
-      isCache(path) ? cacheFiles.get(path) : (actual.readFileSync as any)(path, ...rest),
-    writeFileSync: (path: string, data: string, ...rest: any[]) =>
-      isCache(path)
-        ? void cacheFiles.set(path, data)
-        : (actual.writeFileSync as any)(path, data, ...rest),
-  };
-});
+import { getElectricityData, isPriceCacheFresh, processResponse } from "./electricity-data.ts";
 
 /** Saturday 2026-03-07 at `hour`:`minute`, local time, the fixture's day. */
 const at = (hour: number, minute = 0) => new Date(2026, 2, 7, hour, minute);
@@ -72,6 +51,16 @@ describe("processResponse", () => {
     );
     expect(data?.consumption).toEqual([8, 7]);
     expect(data?.consumptionCosts).toEqual([12, 10]);
+  });
+
+  test("null list entries are skipped, not fatal", () => {
+    const response = withNodes([null as any, { consumption: 8, cost: 12 }]);
+    const { today } = response.data.viewer.homes[0].currentSubscription.priceInfo;
+    today.unshift(null as any);
+    const data = processResponse(response, at(14, 30).getTime());
+    expect(data?.prices).toHaveLength(48);
+    expect(data?.highlightIndex).toBe(14);
+    expect(data?.consumption).toEqual([8]);
   });
 
   test("no homes: null", () => {
@@ -128,7 +117,7 @@ describe("getElectricityData", () => {
   };
 
   let restoreRequest: () => void;
-  let silence: Array<{ mockRestore(): void }>;
+  let restoreCache: () => void;
 
   beforeAll(() => {
     overrideConfig({ tibberToken: "test-token" });
@@ -140,18 +129,14 @@ describe("getElectricityData", () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(at(10));
-    cacheFiles.clear();
+    restoreCache = setCacheStore(memoryCacheStore());
     requests = 0;
     answer = MOCK_TIBBER_RESPONSE;
-    silence = [
-      vi.spyOn(console, "error").mockImplementation(() => {}),
-      vi.spyOn(console, "log").mockImplementation(() => {}),
-    ];
   });
 
   afterEach(() => {
     vi.useRealTimers();
-    for (const spy of silence) spy.mockRestore();
+    restoreCache();
   });
 
   test("fetches, then uses the cache", async () => {

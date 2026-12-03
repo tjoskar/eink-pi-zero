@@ -87,65 +87,22 @@ function buildYogaTree(node: LayoutNode): YogaNode {
   const yogaNode = Yoga.Node.create();
   const { style } = node;
 
-  // Direction
+  // undefined becomes NaN, which Yoga treats as unset.
   yogaNode.setFlexDirection(DIRECTION[style.direction ?? "column"]);
-
-  // Alignment
   yogaNode.setAlignItems(ALIGN[style.align ?? "stretch"]);
   yogaNode.setJustifyContent(JUSTIFY[style.justify ?? "start"]);
-
-  // Align self (override parent's alignItems for this node)
-  if (style.alignSelf) {
-    yogaNode.setAlignSelf(ALIGN_SELF[style.alignSelf]);
-  }
-
-  // Flex wrap
-  if (style.flexWrap) {
-    yogaNode.setFlexWrap(WRAP[style.flexWrap]);
-  }
-
-  // Dimensions
-  if (style.width !== undefined) {
-    yogaNode.setWidth(style.width);
-  }
-  if (style.height !== undefined) {
-    yogaNode.setHeight(style.height);
-  }
-
-  // Min/max dimensions
-  if (style.minWidth !== undefined) {
-    yogaNode.setMinWidth(style.minWidth);
-  }
-  if (style.maxWidth !== undefined) {
-    yogaNode.setMaxWidth(style.maxWidth);
-  }
-  if (style.minHeight !== undefined) {
-    yogaNode.setMinHeight(style.minHeight);
-  }
-  if (style.maxHeight !== undefined) {
-    yogaNode.setMaxHeight(style.maxHeight);
-  }
-
-  // Padding
-  if (style.padding !== undefined) {
-    yogaNode.setPadding(Edge.All, style.padding);
-  }
-
-  // Gap
-  if (style.gap !== undefined) {
-    yogaNode.setGap(Gutter.All, style.gap);
-  }
-
-  // Flex grow (support both flex and flexGrow)
-  const flexGrow = style.flexGrow ?? style.flex;
-  if (flexGrow !== undefined) {
-    yogaNode.setFlexGrow(flexGrow);
-  }
-
-  // Flex shrink
-  if (style.flexShrink !== undefined) {
-    yogaNode.setFlexShrink(style.flexShrink);
-  }
+  yogaNode.setAlignSelf(ALIGN_SELF[style.alignSelf ?? "auto"]);
+  yogaNode.setFlexWrap(WRAP[style.flexWrap ?? "nowrap"]);
+  yogaNode.setWidth(style.width);
+  yogaNode.setHeight(style.height);
+  yogaNode.setMinWidth(style.minWidth);
+  yogaNode.setMaxWidth(style.maxWidth);
+  yogaNode.setMinHeight(style.minHeight);
+  yogaNode.setMaxHeight(style.maxHeight);
+  yogaNode.setPadding(Edge.All, style.padding);
+  yogaNode.setGap(Gutter.All, style.gap);
+  yogaNode.setFlexGrow(style.flex);
+  yogaNode.setFlexShrink(style.flexShrink);
 
   // Content width of leaves such as text. A box narrower than the content
   // gets the box width; drawing then shortens the content to fit.

@@ -25,12 +25,14 @@ export interface CanvasOptions {
 }
 
 /**
+ * What `render()` draws a JSX tree on. Draw on it directly with `ctx`, the
+ * standard Canvas 2D context.
  *
  * @example
  * ```typescript
  * const canvas = new Canvas(800, 480, { mode: "mono" });
- * canvas.setFont("bold 24px sans-serif");
- * canvas.fillText("Hello World", 100, 100);
+ * canvas.ctx.font = "bold 24px sans-serif";
+ * canvas.ctx.fillText("Hello World", 100, 100);
  *
  * // Save as PNG for preview
  * fs.writeFileSync("output.png", canvas.toPng());
@@ -41,8 +43,14 @@ export class Canvas {
   readonly height: number;
   readonly mode: RenderMode;
 
+  /**
+   * The Canvas 2D context, for drawing directly. On a `gray4` canvas, draw
+   * images with `canvas.drawImage()`: it dithers them to the four levels,
+   * `ctx.drawImage()` does not.
+   */
+  readonly ctx: SKRSContext2D;
+
   private canvas: NapiRsCanvas;
-  private ctx: SKRSContext2D;
 
   constructor(width: number, height: number, options: CanvasOptions) {
     if (options?.mode !== "mono" && options?.mode !== "gray4") {
@@ -54,70 +62,13 @@ export class Canvas {
     this.canvas = createCanvas(width, height);
     this.ctx = this.canvas.getContext("2d");
 
-    this.#reset();
-  }
-
-  /** @deprecated Use `new Canvas(width, height, options)`. */
-  static create(width: number, height: number, options: CanvasOptions): Canvas {
-    return new Canvas(width, height, options);
-  }
-
-  /**
-   * Draw filled text at the specified position.
-   * Text is drawn with the current font and fill color.
-   *
-   * @param text - The text string to draw
-   * @param x - X coordinate; which edge it is depends on `setTextAlign`
-   * @param y - Y coordinate; which line it is depends on `setTextBaseline`
-   */
-  fillText(text: string, x: number, y: number): void {
-    this.ctx.fillText(text, x, y);
-  }
-
-  /**
-   * Set the font for subsequent text drawing.
-   * Uses CSS font syntax.
-   *
-   * @param font - Font string, e.g., "bold 24px Arial" or "16px sans-serif"
-   */
-  setFont(font: string): void {
-    this.ctx.font = font;
-  }
-
-  /**
-   * Set the fill color for subsequent drawing operations.
-   *
-   * @param color - Color string, e.g., "black", "#333", "rgb(100,100,100)"
-   */
-  setFillColor(color: string): void {
-    this.ctx.fillStyle = color;
-  }
-
-  /**
-   * Draw a filled rectangle.
-   *
-   * @param x - X coordinate of top-left corner
-   * @param y - Y coordinate of top-left corner
-   * @param width - Rectangle width
-   * @param height - Rectangle height
-   */
-  fillRect(x: number, y: number, width: number, height: number): void {
-    this.ctx.fillRect(x, y, width, height);
-  }
-
-  /**
-   * Draw a rectangle outline (stroke only, not filled).
-   *
-   * @deprecated Unused by the Framework; draw the outline with `beginPath`,
-   *   `moveTo`, `lineTo` and `stroke`.
-   *
-   * @param x - X coordinate of top-left corner
-   * @param y - Y coordinate of top-left corner
-   * @param width - Rectangle width
-   * @param height - Rectangle height
-   */
-  strokeRect(x: number, y: number, width: number, height: number): void {
-    this.ctx.strokeRect(x, y, width, height);
+    // White, with black for drawing
+    this.ctx.fillStyle = "white";
+    this.ctx.fillRect(0, 0, this.width, this.height);
+    this.ctx.fillStyle = "black";
+    this.ctx.strokeStyle = "black";
+    this.ctx.lineWidth = 1;
+    this.ctx.font = "16px sans-serif";
   }
 
   /**
@@ -162,28 +113,6 @@ export class Canvas {
     this.ctx.putImageData(box, x0, y0);
   }
 
-  /**
-   * Clear the canvas to white, and reset the fill and stroke color to black,
-   * the line width to 1 and the font.
-   *
-   * @deprecated A new canvas is already white: create one per frame.
-   */
-  clear(): void {
-    this.#reset();
-  }
-
-  #reset(): void {
-    // Fill with white
-    this.ctx.fillStyle = "white";
-    this.ctx.fillRect(0, 0, this.width, this.height);
-
-    // Reset to black for drawing
-    this.ctx.fillStyle = "black";
-    this.ctx.strokeStyle = "black";
-    this.ctx.lineWidth = 1;
-    this.ctx.font = "16px sans-serif";
-  }
-
   /** The canvas's pixels: RGBA, 4 bytes per pixel. */
   getImageData(): ImageData {
     return this.ctx.getImageData(0, 0, this.width, this.height);
@@ -195,114 +124,5 @@ export class Canvas {
    */
   toPng(): Buffer {
     return this.canvas.toBuffer("image/png");
-  }
-
-  // ===========================================================================
-  // Path/Line Drawing Methods
-  // ===========================================================================
-
-  /**
-   * Begin a new path. Call before drawing lines.
-   */
-  beginPath(): void {
-    this.ctx.beginPath();
-  }
-
-  /**
-   * Move the pen to a position without drawing.
-   *
-   * @param x - X coordinate
-   * @param y - Y coordinate
-   */
-  moveTo(x: number, y: number): void {
-    this.ctx.moveTo(x, y);
-  }
-
-  /**
-   * Draw a line from current position to the specified position.
-   *
-   * @param x - X coordinate to draw to
-   * @param y - Y coordinate to draw to
-   */
-  lineTo(x: number, y: number): void {
-    this.ctx.lineTo(x, y);
-  }
-
-  /**
-   * Stroke the current path.
-   */
-  stroke(): void {
-    this.ctx.stroke();
-  }
-
-  /**
-   * Set the text baseline alignment.
-   *
-   * @param baseline - Baseline value, e.g., "top", "middle", "alphabetic"
-   */
-  setTextBaseline(baseline: CanvasTextBaseline): void {
-    this.ctx.textBaseline = baseline;
-  }
-
-  /**
-   * Set the horizontal text alignment.
-   *
-   * @param align - Alignment value, e.g., "left", "center", "right"
-   */
-  setTextAlign(align: CanvasTextAlign): void {
-    this.ctx.textAlign = align;
-  }
-
-  /**
-   * Save the drawing state (font, colors, line width, text alignment and
-   * baseline) on a stack. `restore()` brings it back.
-   */
-  save(): void {
-    this.ctx.save();
-  }
-
-  /**
-   * Restore the drawing state saved by the matching `save()`.
-   */
-  restore(): void {
-    this.ctx.restore();
-  }
-
-  /**
-   * Fill the current path.
-   */
-  fill(): void {
-    this.ctx.fill();
-  }
-
-  /**
-   * Set the stroke color for lines.
-   *
-   * @param color - Color string, e.g., "black", "#333"
-   */
-  setStrokeColor(color: string): void {
-    this.ctx.strokeStyle = color;
-  }
-
-  /**
-   * Set the line width for strokes.
-   *
-   * @param width - Line width in pixels
-   */
-  setLineWidth(width: number): void {
-    this.ctx.lineWidth = width;
-  }
-
-  /**
-   * Draw an arc/curve.
-   *
-   * @param x - X coordinate of the arc's center
-   * @param y - Y coordinate of the arc's center
-   * @param radius - Radius of the arc
-   * @param startAngle - Starting angle in radians
-   * @param endAngle - Ending angle in radians
-   */
-  arc(x: number, y: number, radius: number, startAngle: number, endAngle: number): void {
-    this.ctx.arc(x, y, radius, startAngle, endAngle);
   }
 }

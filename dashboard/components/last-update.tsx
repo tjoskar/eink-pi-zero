@@ -2,7 +2,8 @@
  * Footer: the last update time, HH:MM:SS, with the Offline mark left of it
  * when shown.
  */
-import { OfflineMark, isOffline } from "../offline.tsx";
+import { Icon } from "@tjoskar/eink";
+import { isOffline } from "../offline.ts";
 
 export function LastUpdate() {
   const now = new Date();
@@ -27,6 +28,15 @@ export function LastUpdate() {
       <text size={14} color="darkGray">
         {timeStr}
       </text>
+    </view>
+  );
+}
+
+function OfflineMark() {
+  return (
+    <view direction="row" gap={2} align="center">
+      <Icon name="cloud_off" size={16} />
+      <text size={14}>Offline</text>
     </view>
   );
 }

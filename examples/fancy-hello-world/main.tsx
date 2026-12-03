@@ -10,18 +10,12 @@ import {
   Canvas,
   render,
   registerFont,
-  setTheme,
-  EINK_BW_THEME,
   renderToDisplay,
   initHardware,
   fontPath,
 } from "@tjoskar/eink";
 
 async function main(): Promise<void> {
-  setTheme({
-    ...EINK_BW_THEME,
-    defaultFont: "Noto Sans",
-  });
   registerFont(fontPath("noto-sans-regular.ttf"), "Noto Sans");
 
   console.log("Render Fancy Hello World");

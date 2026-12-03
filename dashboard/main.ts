@@ -7,7 +7,7 @@
  */
 import { renderApp } from "./app.tsx";
 import { connectMqtt } from "./mqtt.ts";
-import { config } from "./config.ts";
+import { config, missingConfig } from "./config.ts";
 import {
   deviceCell,
   ENGINE_HEATER_TOPIC,
@@ -16,18 +16,16 @@ import {
   END_TIME_TOPICS,
   setEndTime,
   setConfirmedState,
-} from "./components/devices/devices.tsx";
+} from "./components/devices/devices-data.ts";
 import { createEngineHeater } from "./components/devices/engine-heater.ts";
 import { READING_TOPICS, setReading } from "./readings.ts";
-import { HA_STATUS_TOPIC, brokerConnected, brokerLost, setHaStatus } from "./offline.tsx";
+import { HA_STATUS_TOPIC, brokerConnected, brokerLost, setHaStatus } from "./offline.ts";
 import { NIGHT_END_HOUR, clearDue, isNight } from "./nightly-clear.ts";
 import { parseMessage } from "./messages.ts";
 import { coalesce } from "./coalesce.ts";
 import {
   type Canvas,
   clearDisplay,
-  setTheme,
-  EINK_BW_THEME,
   registerFont,
   registerIconFont,
   renderToDisplay,
@@ -39,7 +37,6 @@ import {
 import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 
-setTheme({ ...EINK_BW_THEME, defaultFont: "Noto Sans" });
 registerFont(fontPath("noto-sans-regular.ttf"), "Noto Sans");
 registerIconFont();
 
@@ -72,12 +69,6 @@ function clearIfDue(now = new Date()): void {
   );
 }
 
-/** Build a frame: the Clear if due, then the dashboard, fetching its data. */
-async function buildFrame(): Promise<Canvas> {
-  clearIfDue();
-  return renderApp();
-}
-
 /** Hand a frame to the Framework; resolves once drawn. Never rejects. */
 function showFrame(canvas: Canvas): Promise<void> {
   return renderToDisplay(canvas).then(
@@ -98,7 +89,8 @@ function showFrame(canvas: Canvas): Promise<void> {
  */
 const renderLatest = coalesce(async () => {
   try {
-    void showFrame(await buildFrame());
+    clearIfDue();
+    void showFrame(await renderApp());
   } catch (error) {
     console.error("Failed to build frame", error instanceof Error ? error : undefined);
   }
@@ -111,15 +103,21 @@ function requestRender(reason: string): void {
 }
 
 async function main(): Promise<void> {
+  const missing = missingConfig();
+  if (missing.length > 0) {
+    console.error(
+      `Missing settings: ${missing.join(", ")}. Add them to the .env file (see "Settings" in dashboard/README.md).`,
+    );
+    process.exitCode = 1;
+    return;
+  }
+
   await using _hardware = await initHardware();
 
   if (config.renderOnce) {
     console.log("Rendering dashboard once...");
-    try {
-      await showFrame(await buildFrame());
-    } catch (error) {
-      console.error("Failed to build frame", error instanceof Error ? error : undefined);
-    }
+    clearIfDue();
+    await showFrame(await renderApp());
     console.log("Render-once mode — exiting.");
     return;
   }

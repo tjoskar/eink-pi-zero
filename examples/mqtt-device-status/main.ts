@@ -24,8 +24,6 @@ import {
   initHardware,
   registerFont,
   registerIconFont,
-  setTheme,
-  EINK_BW_THEME,
   fontPath,
 } from "@tjoskar/eink";
 import { once } from "node:events";
@@ -124,8 +122,7 @@ function connectMqtt(): mqtt.MqttClient {
 }
 
 async function main(): Promise<void> {
-  // Configure theme and fonts before any rendering
-  setTheme({ ...EINK_BW_THEME, defaultFont: "Noto Sans" });
+  // Register fonts before any rendering
   registerFont(fontPath("noto-sans-regular.ttf"), "Noto Sans");
   registerIconFont();
 

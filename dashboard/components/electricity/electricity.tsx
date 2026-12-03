@@ -6,7 +6,7 @@
  */
 
 import { LineChart } from "@tjoskar/eink";
-import { getElectricityData, type ElectricityData } from "./electricity-api.ts";
+import { getElectricityData, type ElectricityData } from "./electricity-data.ts";
 
 function ConsumptionBar({
   value,
@@ -94,7 +94,7 @@ export async function ElectricitySection() {
   return (
     <view direction="column" gap={8} width={260}>
       {/* Price title */}
-      <text size={14} color="black">
+      <text size={14}>
         {data.currentPrice === null
           ? "Elpris"
           : `Elpris (${data.levelLabel} ${data.currentPrice} öre/kWh)`}
@@ -113,9 +113,7 @@ export async function ElectricitySection() {
 
       {/* Consumption title */}
       <view height={8} />
-      <text size={14} color="black">
-        Förbrukning (kWh, kr)
-      </text>
+      <text size={14}>Förbrukning (kWh, kr)</text>
 
       {/* Consumption bar chart */}
       <ConsumptionChart data={data} />

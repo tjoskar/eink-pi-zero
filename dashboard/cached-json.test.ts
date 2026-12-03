@@ -1,6 +1,6 @@
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
-import { setRequest, type RequestFn } from "@tjoskar/eink";
-import { cachedJson, type JsonCache } from "./cached-json.ts";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vitest";
+import { memoryCacheStore, setCacheStore, setRequest, type RequestFn } from "@tjoskar/eink";
+import { cachedJson } from "./cached-json.ts";
 
 interface Body {
   value: number;
@@ -8,19 +8,17 @@ interface Body {
 
 const isBody = (data: unknown): data is Body => typeof (data as Body | null)?.value === "number";
 
-/** An in-memory cache; `fresh` decides whether a plain read sees the entry. */
-function memoryCache(entry: Body | null = null, fresh = true) {
-  const cache = {
-    entry,
-    fresh,
-    read: (allowStale = false) => (allowStale || cache.fresh ? cache.entry : null),
-    write: vi.fn((data: Body) => {
-      cache.entry = data;
-      cache.fresh = true;
-    }),
-  };
-  return cache satisfies JsonCache<Body>;
+const FILE = "test.json";
+let store = memoryCacheStore();
+
+/** Put `data` in the cache, written now (`fresh`) or a day ago. */
+function seed(data: unknown, fresh = true) {
+  const timestamp = Date.now() / 1000 - (fresh ? 0 : 86_400);
+  store.write(FILE, JSON.stringify({ timestamp, data }));
 }
+
+/** What is cached now, or undefined. */
+const cached = () => JSON.parse(store.read(FILE) ?? "{}").data;
 
 /** What the API answers; undefined: HTTP 503. */
 let answer: unknown;
@@ -33,7 +31,7 @@ const fakeFetch: RequestFn = async () => {
 };
 
 let restoreRequest: () => void;
-let silence: Array<{ mockRestore(): void }>;
+let restoreCache: () => void;
 
 beforeAll(() => {
   restoreRequest = setRequest(fakeFetch);
@@ -43,52 +41,55 @@ afterAll(() => restoreRequest());
 
 beforeEach(() => {
   requests = 0;
-  silence = [
-    vi.spyOn(console, "error").mockImplementation(() => {}),
-    vi.spyOn(console, "log").mockImplementation(() => {}),
-  ];
+  store = memoryCacheStore();
+  restoreCache = setCacheStore(store);
 });
 
-afterEach(() => {
-  for (const spy of silence) spy.mockRestore();
-});
+afterEach(() => restoreCache());
 
-const get = (cache: JsonCache<Body>) =>
-  cachedJson({ cache, label: "Test", url: "https://example.test/", isValid: isBody });
+const get = () =>
+  cachedJson({
+    cache: { file: FILE, ttlSeconds: 3600 },
+    label: "Test",
+    url: "https://example.test/",
+    isValid: isBody,
+  });
 
 test("a fresh cache is used without a request", async () => {
   answer = { value: 2 };
-  expect(await get(memoryCache({ value: 1 }))).toEqual({ value: 1 });
+  seed({ value: 1 });
+  expect(await get()).toEqual({ value: 1 });
   expect(requests).toBe(0);
 });
 
 test("without a fresh cache, the response is fetched and cached", async () => {
   answer = { value: 2 };
-  const cache = memoryCache({ value: 1 }, false);
-  expect(await get(cache)).toEqual({ value: 2 });
-  expect(cache.write).toHaveBeenCalledWith({ value: 2 });
+  seed({ value: 1 }, false);
+  expect(await get()).toEqual({ value: 2 });
+  expect(cached()).toEqual({ value: 2 });
 });
 
 test("an invalid response falls back to the stale cache and leaves it in place", async () => {
   answer = { errors: [{ message: "boom" }], data: null };
-  const cache = memoryCache({ value: 1 }, false);
-  expect(await get(cache)).toEqual({ value: 1 });
-  expect(cache.write).not.toHaveBeenCalled();
+  seed({ value: 1 }, false);
+  expect(await get()).toEqual({ value: 1 });
+  expect(cached()).toEqual({ value: 1 });
 });
 
 test("a failed request falls back to the stale cache", async () => {
   answer = undefined;
-  expect(await get(memoryCache({ value: 1 }, false))).toEqual({ value: 1 });
+  seed({ value: 1 }, false);
+  expect(await get()).toEqual({ value: 1 });
 });
 
 test("an invalid cache entry is never used", async () => {
   answer = undefined;
-  const cache = memoryCache({ value: "1" } as unknown as Body);
-  expect(await get(cache)).toBeNull();
+  seed({ value: "1" });
+  expect(await get()).toBeNull();
   expect(requests).toBe(1);
 });
 
 test("null when the request fails and nothing is cached", async () => {
   answer = undefined;
-  expect(await get(memoryCache())).toBeNull();
+  expect(await get()).toBeNull();
 });

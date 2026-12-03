@@ -41,16 +41,11 @@ export interface LayoutStyle {
   gap?: number;
 
   /**
-   * Flex grow factor. Elements with flexGrow will share remaining space proportionally.
-   * @example Two children with flexGrow={1} each get 50% of remaining space
-   * @example Child with flexGrow={2} gets twice as much space as child with flexGrow={1}
+   * Flex grow factor. Elements with flex will share remaining space proportionally.
+   * @example Two children with flex={1} each get 50% of remaining space
+   * @example Child with flex={2} gets twice as much space as child with flex={1}
    */
   flex?: number;
-
-  /**
-   * Flex grow factor. Alias for flex.
-   */
-  flexGrow?: number;
 
   /**
    * Flex shrink factor. Determines how much an element shrinks relative to others
@@ -106,26 +101,6 @@ export interface LayoutStyle {
    */
   justify?: "start" | "center" | "end" | "between";
 }
-
-/** Every key of `LayoutStyle`; the props an element passes on to layout. */
-export const LAYOUT_KEYS = Object.keys({
-  width: true,
-  height: true,
-  minWidth: true,
-  maxWidth: true,
-  minHeight: true,
-  maxHeight: true,
-  padding: true,
-  gap: true,
-  flex: true,
-  flexGrow: true,
-  flexShrink: true,
-  flexWrap: true,
-  direction: true,
-  align: true,
-  alignSelf: true,
-  justify: true,
-} satisfies Record<keyof LayoutStyle, true>) as (keyof LayoutStyle)[];
 
 /**
  * A node in the layout tree.

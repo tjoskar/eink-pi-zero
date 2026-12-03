@@ -7,9 +7,9 @@ import {
   ENGINE_HEATER_TOPIC,
   isEndTimeTopic,
   isStatechangeTopic,
-} from "./components/devices/devices.tsx";
+} from "./components/devices/devices-data.ts";
 import { isReadingTopic } from "./readings.ts";
-import { HA_STATUS_TOPIC } from "./offline.tsx";
+import { HA_STATUS_TOPIC } from "./offline.ts";
 
 export type Message =
   /** A Reading; the payload is parsed when stored. */

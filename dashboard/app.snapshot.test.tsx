@@ -2,9 +2,9 @@ import { afterAll, beforeAll, beforeEach, test, vi } from "vitest";
 import {
   registerFont,
   registerIconFont,
-  setTheme,
-  EINK_BW_THEME,
   setRequest,
+  setCacheStore,
+  memoryCacheStore,
   fontPath,
 } from "@tjoskar/eink";
 import type { RequestFn } from "@tjoskar/eink";
@@ -14,12 +14,10 @@ import {
   MOCK_TIBBER_RESPONSE,
 } from "./__fixtures__/mock-api-responses.ts";
 import { MOCK_SMHI_WARNINGS, warningsOverTheHouse } from "./__fixtures__/smhi-warnings.ts";
-import { join, dirname } from "node:path";
-import { fileURLToPath } from "node:url";
 import { assertSnapshot } from "../test/snapshot-utils.ts";
 import { overrideConfig } from "./config.ts";
 import { renderApp } from "./app.tsx";
-import { setConfirmedState, setEndTime } from "./components/devices/devices.tsx";
+import { setConfirmedState, setEndTime } from "./components/devices/devices-data.ts";
 import {
   ATTIC_TOPICS,
   FOOD_CELLAR_TOPICS,
@@ -29,34 +27,10 @@ import {
   readingsState,
   setReading,
 } from "./readings.ts";
-import { setHaStatus } from "./offline.tsx";
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const SNAPSHOTS_DIR = join(__dirname, "__snapshots__");
+import { setHaStatus } from "./offline.ts";
 
 vi.useFakeTimers();
-vi.spyOn(console, "log").mockImplementation(() => {});
 vi.setSystemTime(new Date(2026, 2, 7, 14, 30, 0));
-
-// Mock node:fs selectively — block cache files but allow font loading
-vi.mock("node:fs", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("node:fs")>();
-  return {
-    ...actual,
-    existsSync: (path: string) => {
-      if (typeof path === "string" && path.includes(".cache/")) return false;
-      return actual.existsSync(path);
-    },
-    writeFileSync: (path: string, ...args: any[]) => {
-      if (typeof path === "string" && path.includes(".cache/")) return;
-      (actual.writeFileSync as any)(path, ...args);
-    },
-    mkdirSync: (path: string, ...args: any[]) => {
-      if (typeof path === "string" && path.includes(".cache")) return;
-      (actual.mkdirSync as any)(path, ...args);
-    },
-  };
-});
 
 let restoreRequest: () => void;
 /** The SMHI warnings response (undefined: 503); the real one covers nothing near the house. */
@@ -89,7 +63,6 @@ beforeAll(() => {
     weatherLat: "59.3293",
     weatherLon: "18.0686",
   });
-  setTheme({ ...EINK_BW_THEME, defaultFont: "Noto Sans" });
   registerFont(fontPath("noto-sans-regular.ttf"), "Noto Sans");
   registerIconFont();
 
@@ -126,24 +99,22 @@ function setFullState(): void {
   for (const [topic, value] of readings) setReading(topic, value);
 }
 
-beforeEach(setFullState);
+// An empty cache per test, so every test fetches from mockFetch.
+beforeEach(() => {
+  setCacheStore(memoryCacheStore());
+  setFullState();
+});
 
 test("home dashboard renders consistently", async () => {
   const actualPng = (await renderApp()).toPng();
 
-  assertSnapshot(actualPng, {
-    snapshotsDir: SNAPSHOTS_DIR,
-    name: "home-dashboard",
-  });
+  assertSnapshot(actualPng, "home-dashboard");
 });
 
 test("home dashboard with the Offline mark", async () => {
   setHaStatus("offline");
   try {
-    assertSnapshot((await renderApp()).toPng(), {
-      snapshotsDir: SNAPSHOTS_DIR,
-      name: "home-dashboard-offline",
-    });
+    assertSnapshot((await renderApp()).toPng(), "home-dashboard-offline");
   } finally {
     setHaStatus("online");
   }
@@ -151,10 +122,7 @@ test("home dashboard with the Offline mark", async () => {
 
 test("home dashboard with no Readings received yet", async () => {
   readingsState.set(new Map());
-  assertSnapshot((await renderApp()).toPng(), {
-    snapshotsDir: SNAPSHOTS_DIR,
-    name: "home-dashboard-no-readings",
-  });
+  assertSnapshot((await renderApp()).toPng(), "home-dashboard-no-readings");
 });
 
 test("home dashboard with a Weather warning", async () => {
@@ -168,10 +136,7 @@ test("home dashboard with a Weather warning", async () => {
     { level: "YELLOW", start: new Date(2026, 2, 7, 18), description: "Snöfall" },
   );
   try {
-    assertSnapshot((await renderApp()).toPng(), {
-      snapshotsDir: SNAPSHOTS_DIR,
-      name: "home-dashboard-weather-warning",
-    });
+    assertSnapshot((await renderApp()).toPng(), "home-dashboard-weather-warning");
   } finally {
     smhiWarnings = MOCK_SMHI_WARNINGS;
   }
@@ -180,10 +145,7 @@ test("home dashboard with a Weather warning", async () => {
 test("a failing warnings endpoint leaves the layout unchanged", async () => {
   smhiWarnings = undefined;
   try {
-    assertSnapshot((await renderApp()).toPng(), {
-      snapshotsDir: SNAPSHOTS_DIR,
-      name: "home-dashboard",
-    });
+    assertSnapshot((await renderApp()).toPng(), "home-dashboard");
   } finally {
     smhiWarnings = MOCK_SMHI_WARNINGS;
   }

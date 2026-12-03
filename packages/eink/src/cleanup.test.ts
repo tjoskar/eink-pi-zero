@@ -1,7 +1,7 @@
 /**
  * cleanup.js (the unit's ExecStopPost=), run against the simulated kernel.
  */
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 vi.mock("./driver/syscalls.ts", () => import("./driver/syscalls.fake.ts"));
 
@@ -22,11 +22,6 @@ async function runCleanup(args: string[], before?: (kernel: Kernel) => void): Pr
   await import("./cleanup.ts");
   return kernel;
 }
-
-beforeEach(() => {
-  vi.spyOn(console, "log").mockImplementation(() => {});
-  vi.spyOn(console, "error").mockImplementation(() => {});
-});
 
 afterEach(() => {
   process.argv = argv;

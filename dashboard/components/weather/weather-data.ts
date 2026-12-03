@@ -15,6 +15,7 @@ import { getForecastSteps, type ForecastStep } from "./smhi.ts";
 import { getUvHours, type UvHour } from "./uv.ts";
 import { getReading, OUTDOOR_TEMPERATURE_TOPIC } from "../../readings.ts";
 import { config } from "../../config.ts";
+import { formatTime } from "../../format.ts";
 
 const DAYS_OF_WEEK = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -42,17 +43,15 @@ export interface WeatherDisplayData {
   forecast: ForecastDay[];
 }
 
-const fmtTime = (d: Date) => d.toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" });
-
 const isSameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
 
-function nearest(steps: ForecastStep[], now: Date): ForecastStep {
-  return steps.reduce((best, step) =>
-    Math.abs(step.time.getTime() - now.getTime()) < Math.abs(best.time.getTime() - now.getTime())
-      ? step
-      : best,
-  );
+/** The item whose time (ms) is nearest `target`; the first one on a tie. */
+function nearest<T>(items: T[], target: Date, timeOf: (item: T) => number): T {
+  const distance = (item: T) => Math.abs(timeOf(item) - target.getTime());
+  return items.reduce((best, item) => (distance(item) < distance(best) ? item : best));
 }
+
+const stepTime = (step: ForecastStep) => step.time.getTime();
 
 /** Forecast precipitation (mm) for the rest of today. */
 function rainRestOfToday(steps: ForecastStep[], now: Date): number {
@@ -72,12 +71,8 @@ function uvInfo(hours: UvHour[], now: Date): string | null {
   const today = hours.filter((h) => isSameDay(h.start, now));
   if (today.length === 0) return null;
 
-  const current = today.reduce((best, h) =>
-    Math.abs(h.start.getTime() + 1_800_000 - now.getTime()) <
-    Math.abs(best.start.getTime() + 1_800_000 - now.getTime())
-      ? h
-      : best,
-  );
+  // The hour whose middle is nearest now.
+  const current = nearest(today, now, (h) => h.start.getTime() + 30 * 60_000);
   const high = today.filter((h) => h.uv >= HIGH_UV).map((h) => h.start.getHours());
   if (high.length === 0) return `${Math.round(current.uv)}`;
 
@@ -105,7 +100,7 @@ function fiveDays(steps: ForecastStep[], now: Date): ForecastDay[] {
     midday.setHours(12, 0, 0, 0);
     days.push({
       day: DAYS_OF_WEEK[date.getDay()],
-      icon: getWeatherIconName(nearest(daySteps, midday).symbol, false),
+      icon: getWeatherIconName(nearest(daySteps, midday, stepTime).symbol, false),
       temp: `${Math.round(Math.min(...temps))}°/${Math.round(Math.max(...temps))}°`,
     });
   }
@@ -117,14 +112,7 @@ function fiveDays(steps: ForecastStep[], now: Date): ForecastDay[] {
  * the section shows "Väderdata saknas".
  */
 export async function getWeatherDisplayData(): Promise<WeatherDisplayData | null> {
-  // A UV failure only hides the UV row, never the whole section.
-  const [steps, uvHours] = await Promise.all([
-    getForecastSteps(),
-    getUvHours().catch((err: unknown) => {
-      console.error("UV failed:", err);
-      return [];
-    }),
-  ]);
+  const [steps, uvHours] = await Promise.all([getForecastSteps(), getUvHours()]);
   const now = new Date();
   // A stale cache can hold nothing but the past (SMHI down for over a week): no Forecast either.
   if (!steps.some((s) => s.time >= now)) return null;
@@ -135,7 +123,7 @@ export async function getWeatherDisplayData(): Promise<WeatherDisplayData | null
   // Until the first Reading: SMHI's first step at or after now with a temperature.
   const forecastTemp = steps.find((s) => s.time >= now && s.temperature !== undefined)?.temperature;
   const temp = getReading(OUTDOOR_TEMPERATURE_TOPIC) ?? forecastTemp;
-  const current = nearest(steps, now);
+  const current = nearest(steps, now, stepTime);
   const { sunrise, sunset } = sunTimes(now, lat, lon);
 
   return {
@@ -143,7 +131,7 @@ export async function getWeatherDisplayData(): Promise<WeatherDisplayData | null
       temp: temp === undefined ? "–" : `${Math.round(temp)}°`,
       icon: getWeatherIconName(current.symbol, !isSunUp(now, lat, lon)),
       windSpeed: current.windSpeed === undefined ? "–" : `${Math.round(current.windSpeed)} m/s`,
-      sunTimes: `${sunrise ? fmtTime(sunrise) : "--:--"} / ${sunset ? fmtTime(sunset) : "--:--"}`,
+      sunTimes: `${sunrise ? formatTime(sunrise) : "--:--"} / ${sunset ? formatTime(sunset) : "--:--"}`,
       rain: `${rainRestOfToday(steps, now).toFixed(1)} mm`,
       uvInfo: uvInfo(uvHours, now),
     },

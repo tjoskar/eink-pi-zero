@@ -8,8 +8,12 @@
  * inputs, outputs keep their level after release) and records every call in
  * `kernel.log` with the (fake) time it happened.
  */
+import { clock } from "../clock.ts";
 import * as abi from "./abi.ts";
 import { EBUSY } from "./abi.ts";
+import type { NativeBuffer } from "./syscalls.ts";
+
+export type { NativeBuffer };
 
 export class SyscallError extends Error {
   constructor(
@@ -32,8 +36,8 @@ export type Op =
   | { t: number; op: "nonblocking"; lines: number[] }
   | { t: number; op: "read"; lines: number[] };
 
-export const BUSY_LINE = 24;
-export const DC_LINE = 25;
+const BUSY_LINE = 24;
+const DC_LINE = 25;
 
 type File =
   | { kind: "chip" }
@@ -79,7 +83,8 @@ export const kernel = {
   },
 };
 
-const now = () => Date.now();
+/** The time the driver sees: the same clock, faked by the tests' timers. */
+const now = () => clock.now();
 
 export function open(path: string, _flags: "r" | "r+"): number {
   const fd = kernel.nextFd++;
@@ -251,12 +256,6 @@ export function read(fd: number, buf: Buffer): number {
     n += abi.LINE_EVENT_SIZE;
   }
   return n;
-}
-
-export interface NativeBuffer {
-  address: bigint;
-  bytes: Uint8Array;
-  free(): void;
 }
 
 let nextAddress = 0x1000n;

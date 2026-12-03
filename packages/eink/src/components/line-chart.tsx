@@ -39,7 +39,7 @@
  * ```
  */
 
-import type { Canvas } from "../canvas/napi-canvas.ts";
+import type { SKRSContext2D } from "@napi-rs/canvas";
 import type { LayoutBox } from "../layout/types.ts";
 import type { JSXElement, LineChartProps } from "../runtime/types.ts";
 import { buildFontString, resolveColor } from "../theme.ts";
@@ -53,9 +53,17 @@ export function LineChart(props: LineChartProps & { width: number; height: numbe
 }
 
 /**
+ * The gaps between count evenly spaced items (points or labels). At least 1,
+ * so a single item sits at the start (left or bottom) instead of at NaN.
+ */
+function gaps(count: number): number {
+  return Math.max(count - 1, 1);
+}
+
+/**
  * Draw a <linechart> into its layout box. Called by `render()`.
  */
-export function drawLineChart(props: LineChartProps, box: LayoutBox, canvas: Canvas): void {
+export function drawLineChart(props: LineChartProps, box: LayoutBox, ctx: SKRSContext2D): void {
   const {
     data,
     markedIndex,
@@ -70,8 +78,9 @@ export function drawLineChart(props: LineChartProps, box: LayoutBox, canvas: Can
 
   // Chart dimensions and margins for labels
   const labelFont = buildFontString(12);
+  const xCount = xLabels?.length ?? xLabelCount ?? 0;
   const yLabelWidth = yLabelCount ? 40 : 0;
-  const xLabelHeight = xLabelCount || xLabels ? 20 : 0;
+  const xLabelHeight = xCount ? 20 : 0;
 
   const chartX = box.x + yLabelWidth;
   const chartY = box.y;
@@ -85,7 +94,7 @@ export function drawLineChart(props: LineChartProps, box: LayoutBox, canvas: Can
 
   // Helper to convert data index to X coordinate
   const indexToX = (index: number): number => {
-    return chartX + (index / (data.length - 1)) * chartWidth;
+    return chartX + (index / gaps(data.length)) * chartWidth;
   };
 
   // Helper to convert value to Y coordinate (inverted, since Y grows downward)
@@ -95,95 +104,69 @@ export function drawLineChart(props: LineChartProps, box: LayoutBox, canvas: Can
 
   // Draw Y-axis labels, left-aligned in the label column. Each label is
   // centred 4 px below its value, so the top label stays (almost) inside the box.
-  if (yLabelCount && yLabelCount > 0) {
-    canvas.setFont(labelFont);
-    canvas.setFillColor(resolveColor("darkGray"));
-    canvas.setTextAlign("left");
-    canvas.setTextBaseline("middle");
+  if (yLabelCount) {
+    ctx.font = labelFont;
+    ctx.fillStyle = resolveColor("darkGray");
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
 
     for (let i = 0; i < yLabelCount; i++) {
-      const value = minValue + (valueRange * i) / (yLabelCount - 1);
+      const value = minValue + (valueRange * i) / gaps(yLabelCount);
       const y = valueToY(value);
       const label = Number.isInteger(value) ? String(value) : value.toFixed(1);
-      canvas.fillText(label, box.x, y + 4);
+      ctx.fillText(label, box.x, y + 4);
     }
   }
 
-  // Draw X-axis labels, centred under their data point in the label row
-  if (xLabels || xLabelCount) {
-    canvas.setFont(labelFont);
-    canvas.setFillColor(resolveColor("darkGray"));
-    canvas.setTextAlign("center");
-    canvas.setTextBaseline("middle");
-
-    const labelsToShow = xLabels || [];
-    const count = xLabels ? xLabels.length : xLabelCount!;
-
-    for (let i = 0; i < count; i++) {
-      // Calculate which data index this label corresponds to
-      const dataIndex = Math.floor((i / (count - 1)) * (data.length - 1));
-
-      const x = indexToX(dataIndex);
-      const label = xLabels ? labelsToShow[i] : String(dataIndex);
-
-      canvas.fillText(label, x, chartY + chartHeight + xLabelHeight / 2);
-    }
+  // Draw X-axis labels (xLabels, or the data index), centred under their
+  // data point in the label row
+  ctx.font = labelFont;
+  ctx.fillStyle = resolveColor("darkGray");
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  for (let i = 0; i < xCount; i++) {
+    const dataIndex = Math.floor((i / gaps(xCount)) * (data.length - 1));
+    const label = xLabels?.[i] ?? String(dataIndex);
+    ctx.fillText(label, indexToX(dataIndex), chartY + chartHeight + xLabelHeight / 2);
   }
 
   // Draw axis lines
   if (showAxisLines) {
-    canvas.setStrokeColor(resolveColor("darkGray"));
-    canvas.setLineWidth(1);
-    canvas.beginPath();
+    ctx.strokeStyle = resolveColor("darkGray");
+    ctx.lineWidth = 1;
+    ctx.beginPath();
     // Y-axis
-    canvas.moveTo(chartX, chartY);
-    canvas.lineTo(chartX, chartY + chartHeight);
+    ctx.moveTo(chartX, chartY);
+    ctx.lineTo(chartX, chartY + chartHeight);
     // X-axis
-    canvas.lineTo(chartX + chartWidth, chartY + chartHeight);
-    canvas.stroke();
+    ctx.lineTo(chartX + chartWidth, chartY + chartHeight);
+    ctx.stroke();
   }
 
   // Draw the line graph
-  canvas.setStrokeColor(resolveColor("black"));
-  canvas.setLineWidth(2);
-  canvas.beginPath();
-  canvas.moveTo(indexToX(0), valueToY(data[0]));
-
-  if (stepLine) {
-    for (let i = 1; i < data.length; i++) {
-      // Horizontal line at previous value to current x
-      canvas.lineTo(indexToX(i), valueToY(data[i - 1]));
-      // Vertical jump to new value
-      canvas.lineTo(indexToX(i), valueToY(data[i]));
-    }
-  } else {
-    for (let i = 1; i < data.length; i++) {
-      canvas.lineTo(indexToX(i), valueToY(data[i]));
-    }
+  ctx.strokeStyle = resolveColor("black");
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(indexToX(0), valueToY(data[0]));
+  for (let i = 1; i < data.length; i++) {
+    // A step line runs level at the previous value, then jumps to this one
+    if (stepLine) ctx.lineTo(indexToX(i), valueToY(data[i - 1]));
+    ctx.lineTo(indexToX(i), valueToY(data[i]));
   }
-  canvas.stroke();
+  ctx.stroke();
 
-  // Draw marked point (larger, filled circle)
+  // Draw the marked point: a dark gray ring around a white disc with a black dot
   if (markedIndex !== undefined && markedIndex >= 0 && markedIndex < data.length) {
     const x = indexToX(markedIndex);
     const y = valueToY(data[markedIndex]);
-
-    // Outer circle (dark gray ring)
-    canvas.setFillColor(resolveColor("darkGray"));
-    canvas.beginPath();
-    canvas.arc(x, y, 8, 0, Math.PI * 2);
-    canvas.fill();
-
-    // Inner circle (white)
-    canvas.setFillColor(resolveColor("white"));
-    canvas.beginPath();
-    canvas.arc(x, y, 5, 0, Math.PI * 2);
-    canvas.fill();
-
-    // Center dot (black)
-    canvas.setFillColor(resolveColor("black"));
-    canvas.beginPath();
-    canvas.arc(x, y, 2, 0, Math.PI * 2);
-    canvas.fill();
+    const disc = (radius: number, color: string) => {
+      ctx.fillStyle = resolveColor(color);
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    disc(8, "darkGray");
+    disc(5, "white");
+    disc(2, "black");
   }
 }

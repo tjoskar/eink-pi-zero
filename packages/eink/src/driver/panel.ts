@@ -4,15 +4,15 @@
  */
 import { assertExpectedChip, LineRequest } from "./gpio.ts";
 import { assertAppPin, Epd } from "./epd.ts";
-import { toGray4Planes, toMonoFrame } from "./image.ts";
+import { toGray4Planes, toMonoPlanes } from "./image.ts";
 
 /**
  * One full refresh, as `hardware.ts` decided it: the init to run and, for a
  * mono frame, whether to Clear first (a white refresh in the same wake).
  */
 export type Frame =
-  | { png: Uint8Array; init: "gray4" }
-  | { png: Uint8Array; init: "normal" | "fast"; clearFirst: boolean };
+  | { png: Uint8Array; init: "gray4"; clearFirst?: never }
+  | { png: Uint8Array; init: "normal" | "fast"; clearFirst?: boolean };
 
 const LED_BLINK_MS = 500;
 const BUTTON_POLL_MS = 20;
@@ -42,29 +42,19 @@ export class Panel {
    */
   async render(frame: Frame, signal: AbortSignal): Promise<void> {
     // Convert before powering on, so a bad image never wakes the panel.
-    const display = this.#displayer(frame);
+    const planes = frame.init === "gray4" ? toGray4Planes(frame.png) : toMonoPlanes(frame.png);
     try {
       signal.throwIfAborted();
       await this.#epd.init(frame.init);
-      if (frame.init !== "gray4" && frame.clearFirst) {
+      if (frame.clearFirst) {
         signal.throwIfAborted();
         await this.#epd.clear();
       }
       signal.throwIfAborted();
-      await display();
+      await this.#epd.display(planes);
     } finally {
       await this.#epd.sleep();
     }
-  }
-
-  /** The frame converted to panel bytes, ready to send. */
-  #displayer(frame: Frame): () => Promise<void> {
-    if (frame.init === "gray4") {
-      const { plane10, plane13 } = toGray4Planes(frame.png);
-      return () => this.#epd.display4Gray(plane10, plane13);
-    }
-    const mono = toMonoFrame(frame.png);
-    return () => this.#epd.display(mono);
   }
 
   setLed(pin: number, state: boolean | "blink"): void {

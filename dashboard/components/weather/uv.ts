@@ -8,7 +8,6 @@
  * `uv_index` is the mean over the hour that ends at each timestamp.
  */
 
-import { createCache } from "@tjoskar/eink";
 import { cachedJson } from "../../cached-json.ts";
 import { config } from "../../config.ts";
 
@@ -22,12 +21,6 @@ export interface UvHour {
   uv: number;
 }
 
-const cache = createCache<OpenMeteoResponse>({
-  file: "uv_cache.json",
-  ttlSeconds: 3 * 3600,
-  label: "UV",
-});
-
 function isResponse(data: unknown): data is OpenMeteoResponse {
   const hourly = (data as OpenMeteoResponse | null)?.hourly;
   return Array.isArray(hourly?.time) && Array.isArray(hourly?.uv_index);
@@ -40,7 +33,12 @@ function fetchResponse(): Promise<OpenMeteoResponse | null> {
     `https://api.open-meteo.com/v1/forecast` +
     `?latitude=${config.weatherLat}&longitude=${config.weatherLon}` +
     `&hourly=uv_index&timezone=auto&timeformat=unixtime&forecast_days=2`;
-  return cachedJson({ cache, label: "UV", url, isValid: isResponse });
+  return cachedJson({
+    cache: { file: "uv_cache.json", ttlSeconds: 3 * 3600 },
+    label: "UV",
+    url,
+    isValid: isResponse,
+  });
 }
 
 /** Hourly UV values, or an empty list when Open-Meteo fails and nothing is cached. */

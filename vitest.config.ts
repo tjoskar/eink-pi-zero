@@ -10,6 +10,9 @@ export default defineConfig({
   // The Framework ships jsx-runtime only, not jsx-dev-runtime.
   oxc: { jsx: { development: false } },
   test: {
+    // Code under test logs a lot (renders, fetches, cache misses). Show the
+    // console only for failing tests; a test that checks a log spies on it.
+    silent: "passed-only",
     projects: [
       {
         extends: true,

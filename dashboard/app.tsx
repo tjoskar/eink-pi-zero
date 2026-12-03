@@ -13,7 +13,7 @@
 import { Canvas, render } from "@tjoskar/eink";
 import { DeviceColumn } from "./components/devices/devices.tsx";
 import { WeatherSection } from "./components/weather/weather.tsx";
-import { WeatherWarningSection } from "./components/weather/weather-warning.tsx";
+import { WeatherWarningSection } from "./components/weather-warning/weather-warning.tsx";
 import { ElectricitySection } from "./components/electricity/electricity.tsx";
 import { ClimateSection } from "./components/climate/climate.tsx";
 import { GarbageSection } from "./components/garbage/garbage.tsx";
@@ -21,7 +21,7 @@ import { LastUpdate } from "./components/last-update.tsx";
 
 function App() {
   return (
-    <view width={800} height={480} padding={16} direction="row" gap={0} background="white">
+    <view width={800} height={480} padding={16} direction="row" background="white">
       {/* Left column — device status icons */}
       <view width={72} direction="column">
         <DeviceColumn />

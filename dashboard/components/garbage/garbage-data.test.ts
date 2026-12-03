@@ -26,25 +26,20 @@ test("week 27 is empty — next events are week 28", () => {
   expect(result.events[1]).toMatchObject({ dateStr: "07/07", label: "Tunna 2" });
 });
 
-test("week 28: Tunna 1 (Mon), Tunna 2 (Tue), Trädgårdsavfall (Fri)", () => {
-  // Take the next three by reading across two calls (display only shows two).
-  const monday = getGarbageData(new Date(2026, 6, 6)); // Mon July 6
-  expect(monday.events[0]).toMatchObject({ dateStr: "06/07", label: "Tunna 1" });
-  expect(monday.events[1]).toMatchObject({ dateStr: "07/07", label: "Tunna 2" });
-
+test("week 28: after Tunna 1 (Mon) and Tunna 2 (Tue), Trädgårdsavfall (Fri)", () => {
+  // Week 27 above shows Mon and Tue; from Tuesday the Friday comes next.
   const tuesday = getGarbageData(new Date(2026, 6, 7)); // Tue July 7
   expect(tuesday.events[0]).toMatchObject({ dateStr: "07/07", label: "Tunna 2" });
   expect(tuesday.events[1]).toMatchObject({ dateStr: "10/07", label: "Trädgårdsavfall" });
 });
 
-test("Tunna 1 repeats every 4 weeks", () => {
-  // After July 6, the next Tunna 1 is Aug 3 (28 days later).
-  const result = getGarbageData(new Date(2026, 6, 7)); // Tue July 7
-  const aug = getGarbageData(new Date(2026, 6, 13)); // Mon July 13 — past wk 28
-  expect(result.events.some((e) => e.label === "Tunna 1")).toBe(false);
-  // From July 13, upcoming includes the wk 30 bi-weekly pair, not Tunna 1 yet.
-  expect(aug.events.map((e) => e.label)).toEqual(["Tunna 2", "Trädgårdsavfall"]);
-  expect(aug.events[0].dateStr).toBe("21/07");
+test("Tunna 1 repeats every 4 weeks: after July 6, the next is August 3", () => {
+  const result = getGarbageData(new Date(2026, 6, 31)); // Fri July 31
+  expect(result.events[0]).toEqual({
+    dateStr: "03/08",
+    daysUntil: "om 3 dagar",
+    label: "Tunna 1",
+  });
 });
 
 test("reminder when collection is today", () => {
@@ -71,17 +66,10 @@ test("reminder for garden waste", () => {
   expect(result.reminder).toBe("Dags att ställa ut trädgårdsavfallet!");
 });
 
-test("no reminder when collection is 2+ days away", () => {
-  const now = new Date(2026, 5, 22); // Mon June 22 — Tunna 2 is Tue (tomorrow → has reminder)
-  const result = getGarbageData(now, [
-    { label: "Tunna 2", reminderText: "tunna 2", anchor: "2026-06-23", intervalDays: 14 },
-  ]);
-  // June 22 → June 23 is tomorrow, so use a farther anchor to assert no reminder.
-  const farther = getGarbageData(new Date(2026, 5, 20), [
-    { label: "Tunna 2", reminderText: "tunna 2", anchor: "2026-06-23", intervalDays: 14 },
-  ]);
-  expect(result.reminder).not.toBeNull();
-  expect(farther.reminder).toBeNull();
+test("no reminder when the next collection is 2 days away", () => {
+  const result = getGarbageData(new Date(2026, 5, 21)); // Sun June 21, Tunna 2 on Tue
+  expect(result.events[0]).toMatchObject({ label: "Tunna 2", daysUntil: "i övermorgon" });
+  expect(result.reminder).toBeNull();
 });
 
 test("empty collections list returns no events and no reminder", () => {

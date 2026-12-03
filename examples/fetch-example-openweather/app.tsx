@@ -11,10 +11,8 @@ const DETAIL_ICONS = {
 function DetailRow({ icon, text }: { icon: string; text: string }) {
   return (
     <view direction="row" gap={8} align="center" height={36}>
-      <Icon name={icon} size={36} color="black" />
-      <text size={16} color="black">
-        {text}
-      </text>
+      <Icon name={icon} size={36} />
+      <text size={16}>{text}</text>
     </view>
   );
 }
@@ -24,14 +22,12 @@ function CurrentWeather({ data }: { data: WeatherDisplayData["current"] }) {
     <view direction="row" gap={32} align="center">
       {/* Big icon + temp */}
       <view direction="row" gap={16} align="center">
-        <Icon name={data.icon} size={108} color="black" />
-        <text size={64} color="black">
-          {data.temp}
-        </text>
+        <Icon name={data.icon} size={108} />
+        <text size={64}>{data.temp}</text>
       </view>
 
       {/* Detail column */}
-      <view direction="column" gap={0}>
+      <view direction="column">
         <DetailRow icon={DETAIL_ICONS.wind} text={data.windSpeed} />
         <DetailRow icon={DETAIL_ICONS.sun} text={data.sunTimes} />
         <DetailRow icon={DETAIL_ICONS.rain} text={data.rain} />
@@ -44,11 +40,11 @@ function CurrentWeather({ data }: { data: WeatherDisplayData["current"] }) {
 function ForecastItem({ item }: { item: ForecastDay }) {
   return (
     <view direction="column" gap={8} minWidth={56}>
-      <text size={16} color="black" textAlign="center">
+      <text size={16} textAlign="center">
         {item.day}
       </text>
-      <Icon name={item.icon} size={36} color="black" alignSelf="center" />
-      <text size={16} color="black" textAlign="center">
+      <Icon name={item.icon} size={36} alignSelf="center" />
+      <text size={16} textAlign="center">
         {item.temp}
       </text>
     </view>

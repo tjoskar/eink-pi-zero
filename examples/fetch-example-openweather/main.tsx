@@ -24,13 +24,10 @@ import {
   registerFont,
   registerIconFont,
   initHardware,
-  setTheme,
-  EINK_BW_THEME,
   fontPath,
 } from "@tjoskar/eink";
 
 async function main(): Promise<void> {
-  setTheme({ ...EINK_BW_THEME, defaultFont: "Noto Sans" });
   registerFont(fontPath("noto-sans-regular.ttf"), "Noto Sans");
   registerIconFont();
 

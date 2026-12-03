@@ -4,7 +4,8 @@
  * `smhi-warnings.json` is a real response (2026-11-28), trimmed to a few
  * areas: water shortage in Södermanland (`MESSAGE`), a gale in Ålands hav
  * and Norra Östersjön, and a low sea level in Öresund. None of them covers
- * the test house in Stockholm.
+ * the test house in Stockholm. Each polygon is cut down to a handful of its
+ * vertices, still with the house outside.
  */
 import realResponse from "./smhi-warnings.json" with { type: "json" };
 

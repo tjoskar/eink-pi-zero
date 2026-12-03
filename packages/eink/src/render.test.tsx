@@ -1,5 +1,6 @@
 import { test, expect, beforeAll, vi } from "vitest";
 import { Canvas, render, registerFont, registerIconFont, fontPath, Icon } from "./mod.ts";
+import type { JSXElement } from "./runtime/types.ts";
 
 beforeAll(() => {
   registerFont(fontPath("noto-sans-regular.ttf"), "Noto Sans");
@@ -151,60 +152,75 @@ function bar(label: string) {
   );
 }
 
+/** Pixels of `tree` rendered on a white mono canvas. */
+async function pixels(tree: JSXElement, width: number, height: number): Promise<Buffer> {
+  const canvas = new Canvas(width, height, { mode: "mono" });
+  await render(tree, canvas);
+  return Buffer.from(canvas.getImageData().data);
+}
+
 /** A component that renders nothing renders exactly like a tree without it. */
-test("a component returning null (sync or async) takes no space and no gap", async () => {
-  const without = new Canvas(300, 200, { mode: "mono" });
-  await render(
-    <view direction="column" gap={12} padding={8} background="white">
-      {bar("A")}
-      {bar("B")}
-      {bar("C")}
-    </view>,
-    without,
-  );
-
-  const withNull = new Canvas(300, 200, { mode: "mono" });
-  await render(
-    <view direction="column" gap={12} padding={8} background="white">
-      <Nothing />
-      {bar("A")}
-      <NothingLater />
-      <Nothing />
-      {bar("B")}
-      {bar("C")}
-      <NothingLater />
-    </view>,
-    withNull,
-  );
-
-  expect(Buffer.from(withNull.getImageData().data)).toEqual(
-    Buffer.from(without.getImageData().data),
-  );
-});
-
-test("a component that returns another component that returns null renders nothing", async () => {
-  const expected = new Canvas(200, 100, { mode: "mono" });
-  await render(
-    <view direction="row" gap={20} background="white">
-      <text size={20}>A</text>
-      <text size={20}>B</text>
-    </view>,
-    expected,
-  );
-
-  const actual = new Canvas(200, 100, { mode: "mono" });
-  await render(
-    <view direction="row" gap={20} background="white">
-      <text size={20}>A</text>
-      <Wrapper />
-      <text size={20}>B</text>
-    </view>,
-    actual,
-  );
-
-  expect(Buffer.from(actual.getImageData().data)).toEqual(
-    Buffer.from(expected.getImageData().data),
-  );
+test.each([
+  {
+    name: "sync and async nulls in a column take no space and no gap",
+    size: [300, 200],
+    without: (
+      <view direction="column" gap={12} padding={8} background="white">
+        {bar("A")}
+        {bar("B")}
+        {bar("C")}
+      </view>
+    ),
+    withNull: (
+      <view direction="column" gap={12} padding={8} background="white">
+        <Nothing />
+        {bar("A")}
+        <NothingLater />
+        <Nothing />
+        {bar("B")}
+        {bar("C")}
+        <NothingLater />
+      </view>
+    ),
+  },
+  {
+    name: "a component returning a component that returns null",
+    size: [200, 100],
+    without: (
+      <view direction="row" gap={20} background="white">
+        <text size={20}>A</text>
+        <text size={20}>B</text>
+      </view>
+    ),
+    withNull: (
+      <view direction="row" gap={20} background="white">
+        <text size={20}>A</text>
+        <Wrapper />
+        <text size={20}>B</text>
+      </view>
+    ),
+  },
+  {
+    name: "a null inside a text does not change its width",
+    size: [200, 40],
+    without: (
+      <view direction="row" align="start" background="white">
+        <text size={20} background="black" color="white">
+          Hello
+        </text>
+      </view>
+    ),
+    withNull: (
+      <view direction="row" align="start" background="white">
+        <text size={20} background="black" color="white">
+          Hello
+          <NothingLater />
+        </text>
+      </view>
+    ),
+  },
+])("null component: $name", async ({ size: [width, height], without, withNull }) => {
+  expect(await pixels(withNull, width, height)).toEqual(await pixels(without, width, height));
 });
 
 test("each component is called once per render", async () => {
@@ -227,34 +243,7 @@ test("a root component returning null is an error naming the component", async (
   );
 });
 
-test("a null component inside a text does not change its width", async () => {
-  const expected = new Canvas(200, 40, { mode: "mono" });
-  await render(
-    <view direction="row" align="start" background="white">
-      <text size={20} background="black" color="white">
-        Hello
-      </text>
-    </view>,
-    expected,
-  );
-
-  const actual = new Canvas(200, 40, { mode: "mono" });
-  await render(
-    <view direction="row" align="start" background="white">
-      <text size={20} background="black" color="white">
-        Hello
-        <NothingLater />
-      </text>
-    </view>,
-    actual,
-  );
-
-  expect(Buffer.from(actual.getImageData().data)).toEqual(
-    Buffer.from(expected.getImageData().data),
-  );
-});
-
-test("a text without size is as tall as the theme's default font, so the next text starts below it", async () => {
+test("a text without size is as tall as the default font, so the next text starts below it", async () => {
   const canvas = new Canvas(200, 60, { mode: "mono" });
   await render(
     <view direction="column" align="start">
@@ -300,4 +289,43 @@ test("a line chart looks the same whether or not a text was drawn before it", as
   // Compare only the chart (x ≥ 100): the text's baseline and alignment must
   // not move the chart's labels.
   expect(pixelsFrom(afterText, 100).equals(pixelsFrom(alone, 100))).toBe(true);
+});
+
+/** Render a line chart alone on a mono canvas 20 px taller than the chart. */
+async function renderChart(chart: JSXElement): Promise<Canvas> {
+  const canvas = new Canvas(200, 120, { mode: "mono" });
+  await render(<view>{chart}</view>, canvas);
+  return canvas;
+}
+
+test("a line chart with one data point draws it at the left", async () => {
+  const canvas = await renderChart(
+    <linechart data={[5]} width={200} height={100} markedIndex={0} showAxisLines={false} />,
+  );
+  // The marked point sits at the bottom left; nothing else is drawn.
+  expect(hasInk(canvas, 0, 90, 10, 110)).toBe(true);
+  expect(hasInk(canvas, 10, 0, 200, 120)).toBe(false);
+});
+
+test("a line chart with one y label draws it at the bottom", async () => {
+  const canvas = await renderChart(
+    <linechart data={[3, 1, 4]} width={200} height={100} yLabelCount={1} showAxisLines={false} />,
+  );
+  expect(hasInk(canvas, 0, 90, 40, 120)).toBe(true);
+});
+
+test("a line chart with one x label draws it at the left", async () => {
+  const canvas = await renderChart(
+    <linechart data={[1, 1]} width={200} height={100} xLabelCount={1} showAxisLines={false} />,
+  );
+  // The line runs along y = 80; the label "0" sits below it in the label row.
+  expect(hasInk(canvas, 0, 84, 20, 100)).toBe(true);
+});
+
+test("a line chart with no x labels uses its full height", async () => {
+  const canvas = await renderChart(
+    <linechart data={[0, 1]} width={200} height={100} xLabels={[]} showAxisLines={false} />,
+  );
+  // The line starts at the bottom left (y = 100), not 20 px higher.
+  expect(hasInk(canvas, 0, 90, 20, 100)).toBe(true);
 });
