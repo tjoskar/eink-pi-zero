@@ -34,6 +34,7 @@ All notable changes to `@tjoskar/eink` are documented here. The format is based 
 - **Breaking:** the `flexGrow` prop: use `flex`, which sets the same value.
 - **Breaking:** `getCachePath()`: use `createCache()`, which also handles reading, writing and freshness.
 - **Breaking:** `renderToDisplay()`'s options and the `RenderOptions` type. For `clear: true`, call `clearDisplay()` before `renderToDisplay()`. For `fast`, nothing: a `mono` canvas always follows the cycle (the first render clears first, then 5 fast and 1 normal).
+- **Breaking:** `render()` no longer takes a promise of an element: `await` it first, or pass the component as JSX (`<App />`), which may be async.
 
 ## [1.0.0] - 2026-12-01
 

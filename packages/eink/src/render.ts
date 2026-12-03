@@ -201,7 +201,7 @@ async function drawElement(
  *
  * The function is async because image loading may be asynchronous.
  *
- * @param element - The root JSX element to render
+ * @param root - The root JSX element to render
  * @param canvas - The canvas to render to
  * @throws If the root resolves to `null`: an empty canvas would reach the
  *   panel as a blank frame, so `render()` refuses instead, naming the component.
@@ -230,12 +230,8 @@ async function drawElement(
  * fs.writeFileSync("output.png", canvas.toPng());
  * ```
  */
-export async function render(
-  element: JSXElement | Promise<JSXElement>,
-  canvas: Canvas,
-): Promise<void> {
+export async function render(root: JSXElement, canvas: Canvas): Promise<void> {
   // Phase 1: Resolve components
-  const root = await element;
   const resolved = await resolveTree(root);
   if (resolved === null) {
     const name = typeof root.type === "function" ? root.type.name || "anonymous" : root.type;
