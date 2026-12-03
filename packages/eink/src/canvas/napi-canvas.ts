@@ -62,12 +62,13 @@ export class Canvas {
     this.canvas = createCanvas(width, height);
     this.ctx = this.canvas.getContext("2d");
 
-    this.#reset();
-  }
-
-  /** @deprecated Use `new Canvas(width, height, options)`. */
-  static create(width: number, height: number, options: CanvasOptions): Canvas {
-    return new Canvas(width, height, options);
+    // White, with black for drawing
+    this.ctx.fillStyle = "white";
+    this.ctx.fillRect(0, 0, this.width, this.height);
+    this.ctx.fillStyle = "black";
+    this.ctx.strokeStyle = "black";
+    this.ctx.lineWidth = 1;
+    this.ctx.font = "16px sans-serif";
   }
 
   /**
@@ -112,28 +113,6 @@ export class Canvas {
     this.ctx.putImageData(box, x0, y0);
   }
 
-  /**
-   * Clear the canvas to white, and reset the fill and stroke color to black,
-   * the line width to 1 and the font.
-   *
-   * @deprecated A new canvas is already white: create one per frame.
-   */
-  clear(): void {
-    this.#reset();
-  }
-
-  #reset(): void {
-    // Fill with white
-    this.ctx.fillStyle = "white";
-    this.ctx.fillRect(0, 0, this.width, this.height);
-
-    // Reset to black for drawing
-    this.ctx.fillStyle = "black";
-    this.ctx.strokeStyle = "black";
-    this.ctx.lineWidth = 1;
-    this.ctx.font = "16px sans-serif";
-  }
-
   /** The canvas's pixels: RGBA, 4 bytes per pixel. */
   getImageData(): ImageData {
     return this.ctx.getImageData(0, 0, this.width, this.height);
@@ -145,68 +124,5 @@ export class Canvas {
    */
   toPng(): Buffer {
     return this.canvas.toBuffer("image/png");
-  }
-
-  // Forwarders to `ctx`, kept for 1.0 callers.
-
-  /** @deprecated Use `ctx.fillText()`. */
-  fillText(text: string, x: number, y: number): void {
-    this.ctx.fillText(text, x, y);
-  }
-  /** @deprecated Set `ctx.font`. */
-  setFont(font: string): void {
-    this.ctx.font = font;
-  }
-  /** @deprecated Set `ctx.fillStyle`. */
-  setFillColor(color: string): void {
-    this.ctx.fillStyle = color;
-  }
-  /** @deprecated Use `ctx.fillRect()`. */
-  fillRect(x: number, y: number, width: number, height: number): void {
-    this.ctx.fillRect(x, y, width, height);
-  }
-  /** @deprecated Use `ctx.strokeRect()`. */
-  strokeRect(x: number, y: number, width: number, height: number): void {
-    this.ctx.strokeRect(x, y, width, height);
-  }
-  /** @deprecated Use `ctx.beginPath()`. */
-  beginPath(): void {
-    this.ctx.beginPath();
-  }
-  /** @deprecated Use `ctx.moveTo()`. */
-  moveTo(x: number, y: number): void {
-    this.ctx.moveTo(x, y);
-  }
-  /** @deprecated Use `ctx.lineTo()`. */
-  lineTo(x: number, y: number): void {
-    this.ctx.lineTo(x, y);
-  }
-  /** @deprecated Use `ctx.stroke()`. */
-  stroke(): void {
-    this.ctx.stroke();
-  }
-  /** @deprecated Set `ctx.textBaseline`. */
-  setTextBaseline(baseline: CanvasTextBaseline): void {
-    this.ctx.textBaseline = baseline;
-  }
-  /** @deprecated Set `ctx.textAlign`. */
-  setTextAlign(align: CanvasTextAlign): void {
-    this.ctx.textAlign = align;
-  }
-  /** @deprecated Use `ctx.fill()`. */
-  fill(): void {
-    this.ctx.fill();
-  }
-  /** @deprecated Set `ctx.strokeStyle`. */
-  setStrokeColor(color: string): void {
-    this.ctx.strokeStyle = color;
-  }
-  /** @deprecated Set `ctx.lineWidth`. */
-  setLineWidth(width: number): void {
-    this.ctx.lineWidth = width;
-  }
-  /** @deprecated Use `ctx.arc()`. */
-  arc(x: number, y: number, radius: number, startAngle: number, endAngle: number): void {
-    this.ctx.arc(x, y, radius, startAngle, endAngle);
   }
 }

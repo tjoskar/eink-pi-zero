@@ -2,14 +2,11 @@ import { join } from "node:path";
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 
 /** The path of a file in the `.cache` directory, which is created if missing. */
-export function cacheFilePath(filename: string): string {
+function cacheFilePath(filename: string): string {
   const cacheDir = join(process.cwd(), ".cache");
   mkdirSync(cacheDir, { recursive: true });
   return join(cacheDir, filename);
 }
-
-/** @deprecated Use `createCache()`, which also handles reading and freshness. */
-export const getCachePath: (filename: string) => string = cacheFilePath;
 
 /** Where `createCache()` keeps its entries: the text stored under each file name. */
 export interface CacheStore {

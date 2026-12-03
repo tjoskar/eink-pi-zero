@@ -36,7 +36,7 @@ test("every layout style key reaches Yoga", () => {
     [0, 0, 50, 0],
     [50, 0, 50, 0],
   ]);
-  expect(layout(row, [{ flex: 1 }, { flexGrow: 3 }])).toEqual([
+  expect(layout(row, [{ flex: 1 }, { flex: 3 }])).toEqual([
     [0, 0, 25, 0],
     [25, 0, 75, 0],
   ]);

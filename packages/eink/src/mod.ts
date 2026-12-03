@@ -21,7 +21,6 @@ export { Icon } from "./components/icon.tsx";
 export { LineChart } from "./components/line-chart.tsx";
 export { IS_MOCK } from "./env.ts";
 export {
-  getCachePath,
   createCache,
   type CacheOptions,
   setCacheStore,

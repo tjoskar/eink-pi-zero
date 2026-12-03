@@ -47,9 +47,6 @@ export interface LayoutStyle {
    */
   flex?: number;
 
-  /** @deprecated Use `flex`; `flexGrow` is the same value under another name. */
-  flexGrow?: number;
-
   /**
    * Flex shrink factor. Determines how much an element shrinks relative to others
    * when there isn't enough space.

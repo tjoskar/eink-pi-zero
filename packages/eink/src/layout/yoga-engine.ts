@@ -101,7 +101,7 @@ function buildYogaTree(node: LayoutNode): YogaNode {
   yogaNode.setMaxHeight(style.maxHeight);
   yogaNode.setPadding(Edge.All, style.padding);
   yogaNode.setGap(Gutter.All, style.gap);
-  yogaNode.setFlexGrow(style.flexGrow ?? style.flex);
+  yogaNode.setFlexGrow(style.flex);
   yogaNode.setFlexShrink(style.flexShrink);
 
   // Content width of leaves such as text. A box narrower than the content

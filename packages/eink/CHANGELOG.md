@@ -29,11 +29,14 @@ All notable changes to `@tjoskar/eink` are documented here. The format is based 
 ### Deprecated
 
 - `RenderOptions.clear`: call `clearDisplay()` before `renderToDisplay()` instead. It still works as before.
-- `Canvas.create()`: use `new Canvas()` with the same arguments.
-- `Canvas.clear()`: a new canvas is already white; create one per frame.
-- `Canvas.fillText()`, `setFont()`, `setFillColor()`, `fillRect()`, `strokeRect()`, `beginPath()`, `moveTo()`, `lineTo()`, `stroke()`, `setTextBaseline()`, `setTextAlign()`, `fill()`, `setStrokeColor()`, `setLineWidth()` and `arc()`: use the same call or property on `Canvas.ctx`, e.g. `canvas.ctx.font = …` for `canvas.setFont(…)`. They still work as before.
-- The `flexGrow` prop: use `flex`, which sets the same value. `flexGrow` still works as before and wins when both are set.
-- `getCachePath()`: use `createCache()`, which also handles reading, writing and freshness.
+
+### Removed
+
+- **Breaking:** `Canvas.fillText()`, `setFont()`, `setFillColor()`, `fillRect()`, `strokeRect()`, `beginPath()`, `moveTo()`, `lineTo()`, `stroke()`, `setTextBaseline()`, `setTextAlign()`, `fill()`, `setStrokeColor()`, `setLineWidth()` and `arc()`: use the same call or property on `Canvas.ctx`, e.g. `canvas.ctx.font = …` for `canvas.setFont(…)`.
+- **Breaking:** `Canvas.create()`: use `new Canvas()` with the same arguments.
+- **Breaking:** `Canvas.clear()`: a new canvas is already white; create one per frame.
+- **Breaking:** the `flexGrow` prop: use `flex`, which sets the same value.
+- **Breaking:** `getCachePath()`: use `createCache()`, which also handles reading, writing and freshness.
 
 ## [1.0.0] - 2026-12-01
 
