@@ -15,7 +15,6 @@ export {
   type HardwareHandle,
   type HardwareOptions,
   type RefreshLimits,
-  type RenderOptions,
 } from "./hardware.ts";
 export { Icon } from "./components/icon.tsx";
 export { LineChart } from "./components/line-chart.tsx";

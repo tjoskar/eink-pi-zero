@@ -122,26 +122,19 @@ afterEach(async () => {
 
 // --- The sequences the panel sees ---
 
-test.each([
-  ["mono-clear", "mono.png", "mono", { clear: true }],
-  ["mono-normal", "mono.png", "mono", { fast: false }],
-  ["mono-fast", "mono.png", "mono", { fast: true }],
-  ["gray4", "gray4.png", "gray4", {}],
-  // The gray4 fixture holds only the four exact levels (0, 85, 170, 255). Other
-  // grays are deliberately mapped to the nearest level, where Python's driver
-  // truncates to the top two bits instead.
-] as const)(
-  "%s is byte for byte what the Python driver sends",
-  async (name, image, mode, options) => {
-    await init();
-    const canvas = await fixture(image, mode);
-    kernel.log = [];
-    await run(renderToDisplay(canvas, options));
-    expect(panelView(kernel.log)).toBe(golden(name));
-  },
-);
+// The gray4 fixture holds only the four exact levels (0, 85, 170, 255). Other
+// grays are deliberately mapped to the nearest level, where Python's driver
+// truncates to the top two bits instead.
+test("gray4 is byte for byte what the Python driver sends", async () => {
+  await init();
+  const canvas = await fixture("gray4.png", "gray4");
+  kernel.log = [];
+  await run(renderToDisplay(canvas));
+  expect(panelView(kernel.log)).toBe(golden("gray4"));
+});
 
-test("renders cycle: the first clears, then 5 fast and 1 normal", async () => {
+// Byte for byte what the Python driver sends for each init.
+test("mono renders cycle: the first clears, then 5 fast and 1 normal", async () => {
   await init();
   const seen: string[] = [];
   for (let i = 0; i < 7; i++) {
@@ -155,24 +148,23 @@ test("renders cycle: the first clears, then 5 fast and 1 normal", async () => {
 
 test("clearDisplay draws a white normal refresh and logs it as a clear", async () => {
   await init();
-  await run(renderToDisplay(await fixture("mono.png")));
   const log = vi.spyOn(console, "log");
-  kernel.log = [];
   await run(clearDisplay());
   const cleared = panelView(kernel.log);
+  for (let i = 1; i < 6; i++) await run(renderToDisplay(WHITE)); // fast
   kernel.log = [];
-  await run(renderToDisplay(WHITE, { fast: false, clear: false }));
+  await run(renderToDisplay(WHITE)); // every 6th render is normal
   expect(cleared).toBe(panelView(kernel.log));
-  expect(log).toHaveBeenCalledWith("[hardware] Render #1 complete (clear)");
-  expect(log).toHaveBeenCalledWith("[hardware] Render #2 complete (normal)");
+  expect(log).toHaveBeenCalledWith("[hardware] Render #0 complete (clear)");
+  expect(log).toHaveBeenCalledWith("[hardware] Render #6 complete (normal)");
 });
 
 test("a Clear waiting for the refresh guard is not replaced by a render", async () => {
   await init();
-  await run(renderToDisplay(WHITE, { fast: true }));
+  await run(renderToDisplay(WHITE));
   const drawn: string[] = [];
   const cleared = clearDisplay().then(() => drawn.push("clear"));
-  const rendered = renderToDisplay(solid(0), { fast: true }).then(() => drawn.push("render"));
+  const rendered = renderToDisplay(solid(0)).then(() => drawn.push("render"));
   kernel.log = [];
   await run(Promise.all([cleared, rendered]));
 
@@ -186,7 +178,7 @@ test("a Clear waiting for the refresh guard is not replaced by a render", async 
 
 test("renders while a Clear waits: the Clear, then only the latest frame", async () => {
   await init();
-  await run(renderToDisplay(WHITE, { fast: true }));
+  await run(renderToDisplay(WHITE));
   const log = vi.spyOn(console, "log");
   const cleared = clearDisplay();
   const replaced = renderToDisplay(solid(0, "gray4"));
@@ -227,21 +219,21 @@ test("DC is set right before every SPI transfer", async () => {
 // Every golden sequence ends with deep sleep and the power off; DC is not in them.
 test("after a render, power, RST and DC are low", async () => {
   await init();
-  await run(renderToDisplay(WHITE, { fast: true }));
+  await run(renderToDisplay(WHITE));
   expect([kernel.levels.get(PWR), kernel.levels.get(RST), kernel.levels.get(DC)]).toEqual([
     0, 0, 0,
   ]);
 });
 
-test("a gray4 canvas is always a full 4-gray refresh: fast and clear are ignored", async () => {
+test("a gray4 canvas is always a full 4-gray refresh, also as the first render", async () => {
   await init();
   kernel.log = [];
   await run(renderToDisplay(solid(255, "gray4")));
-  const plain = commands(kernel.log);
+  const first = commands(kernel.log);
   kernel.log = [];
-  await run(renderToDisplay(solid(255, "gray4"), { fast: true, clear: true }));
-  expect(commands(kernel.log)).toEqual(plain);
-  expect(plain.filter((c) => c === 0x12)).toHaveLength(1); // one refresh, no clear
+  await run(renderToDisplay(solid(255, "gray4")));
+  expect(commands(kernel.log)).toEqual(first);
+  expect(first.filter((c) => c === 0x12)).toHaveLength(1); // one refresh, no clear
 });
 
 test("on a gray4 canvas every pixel goes to the nearest of the four levels", async () => {
@@ -257,7 +249,7 @@ test("on a gray4 canvas every pixel goes to the nearest of the four levels", asy
 
 test("the canvas is drawn as it was when renderToDisplay was called", async () => {
   await init();
-  await run(renderToDisplay(WHITE, { fast: true }));
+  await run(renderToDisplay(WHITE));
   const canvas = solid(255, "gray4");
   const render = renderToDisplay(canvas); // waits for the refresh guard
   canvas.ctx.fillStyle = "black";
@@ -271,7 +263,7 @@ test("the canvas is drawn as it was when renderToDisplay was called", async () =
 test("BUSY is polled with a pause between reads, with a status command before each", async () => {
   await init();
   kernel.busyAfter.set(0x12, 1000);
-  await run(renderToDisplay(WHITE, { fast: true }));
+  await run(renderToDisplay(WHITE));
   const refresh = kernel.log.findIndex(
     (op) => op.op === "spi" && op.dc === 0 && op.bytes[0] === 0x12,
   );
@@ -290,7 +282,7 @@ test("a panel stuck BUSY fails the render after 30 s and its power goes off at o
   await init();
   kernel.busyAfter.set(0x12, Infinity);
   kernel.log = [];
-  const render = renderToDisplay(WHITE, { fast: true });
+  const render = renderToDisplay(WHITE);
   await expect(run(render)).rejects.toThrow(/BUSY after 30 s/);
   const refreshAt = kernel.log.find(
     (op) => op.op === "spi" && op.bytes[0] === 0x12 && op.dc === 0,
@@ -306,7 +298,7 @@ test("a panel stuck BUSY fails the render after 30 s and its power goes off at o
   // The next render starts from scratch and works once the panel answers.
   kernel.busyAfter.clear();
   kernel.busyUntil = 0;
-  await run(renderToDisplay(WHITE, { fast: true }));
+  await run(renderToDisplay(WHITE));
 });
 
 // --- Cleanup ---
@@ -318,7 +310,7 @@ test("a signal mid-render waits for the current step, then sleeps the panel and 
     await init();
     await setLed(LED, true);
     kernel.busyAfter.set(0x04, 500); // power on takes a while
-    const render = renderToDisplay(WHITE, { clear: true });
+    const render = renderToDisplay(WHITE);
     render.catch(() => {});
     await runUntil(() => kernel.log.some((op) => op.op === "get" && op.line === BUSY));
 
@@ -362,7 +354,7 @@ test("on process exit mid-render, power, RST, DC and LEDs go low at once", async
   const onExit = process.listeners("exit").find((l) => !before.has(l))!;
   await setLed(LED, true);
   kernel.busyAfter.set(0x12, 3000);
-  renderToDisplay(WHITE, { fast: true }).catch(() => {});
+  renderToDisplay(WHITE).catch(() => {});
   await runUntil(
     () =>
       kernel.levels.get(PWR) === 1 &&
@@ -425,9 +417,7 @@ test("the hardware must be initialized first", async () => {
 
 test("a render asked for as soon as the previous one resolves is drawn too", async () => {
   await init();
-  await run(
-    renderToDisplay(WHITE, { fast: true }).then(() => renderToDisplay(solid(0), { fast: true })),
-  );
+  await run(renderToDisplay(WHITE).then(() => renderToDisplay(solid(0))));
   expect(lineTimes(PWR, 1)).toHaveLength(2);
 });
 

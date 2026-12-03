@@ -18,20 +18,6 @@ import type { Frame, Panel } from "./driver/panel.ts";
 export type ButtonCallback = () => void;
 
 /**
- * Render options for a `mono` canvas. A `gray4` canvas is always a full
- * 4-gray refresh, so both are ignored for it.
- */
-export interface RenderOptions {
-  /** Use fast init mode (faster refresh, less clean) */
-  fast?: boolean;
-  /**
-   * Clear display before rendering
-   * @deprecated Call `clearDisplay()` before `renderToDisplay()` instead.
-   */
-  clear?: boolean;
-}
-
-/**
  * How often the panel may refresh. A render that comes too soon waits; if
  * several wait, only the latest frame is drawn (a waiting Clear is kept and
  * drawn first). Reaching `perHour` means the app is stuck in a render loop:
@@ -65,9 +51,7 @@ export interface HardwareHandle extends AsyncDisposable {
 export type PanelApi = Pick<Panel, "render" | "setLed" | "watchButton" | "release">;
 
 /** What an app asked for: a canvas as it was at the call, or a Clear. */
-type Request =
-  | { kind: "canvas"; png: Uint8Array; mode: RenderMode; options: RenderOptions }
-  | { kind: "clear" };
+type Request = { kind: "canvas"; png: Uint8Array; mode: RenderMode } | { kind: "clear" };
 
 /** How often to use normal init instead of fast, counted in renders. */
 const NORMAL_INIT_INTERVAL = 6;
@@ -186,22 +170,19 @@ class Hardware {
 
   /**
    * The one place the init is chosen. A Clear is a white normal refresh. A
-   * gray4 canvas is always a 4-gray refresh. A mono canvas follows `fast` and
-   * `clear` if the app passed either; otherwise the first render clears first,
-   * then 5 fast and 1 normal.
+   * gray4 canvas is always a 4-gray refresh. For a mono canvas the first
+   * render clears first, then 5 fast and 1 normal.
    */
   #frame(request: Request): { frame: Frame; label: string } {
     if (request.kind === "clear") {
       const white = new Canvas(WIDTH, HEIGHT, { mode: "mono" }).toPng();
       return { frame: { png: white, init: "normal" }, label: "clear" };
     }
-    const { png, mode, options } = request;
+    const { png, mode } = request;
     if (mode === "gray4") return { frame: { png, init: "gray4" }, label: "gray4" };
 
-    const chosen = options.fast !== undefined || options.clear !== undefined;
-    const fast = chosen ? options.fast === true : this.#renderCount % NORMAL_INIT_INTERVAL !== 0;
-    const clearFirst = chosen ? options.clear === true : this.#renderCount === 0;
-    const init = fast ? "fast" : "normal";
+    const init = this.#renderCount % NORMAL_INIT_INTERVAL === 0 ? "normal" : "fast";
+    const clearFirst = this.#renderCount === 0;
     return { frame: { png, init, clearFirst }, label: clearFirst ? `clear + ${init}` : init };
   }
 
@@ -314,7 +295,7 @@ export async function initHardware(options: HardwareOptions = {}): Promise<Hardw
  * Resolves once this frame, or a newer one that replaced it while waiting,
  * has been drawn.
  */
-export async function renderToDisplay(canvas: Canvas, options: RenderOptions = {}): Promise<void> {
+export async function renderToDisplay(canvas: Canvas): Promise<void> {
   // Before the refresh guard, so a bad frame never waits or counts as a render.
   if (canvas.width !== WIDTH || canvas.height !== HEIGHT) {
     throw new Error(
@@ -322,7 +303,7 @@ export async function renderToDisplay(canvas: Canvas, options: RenderOptions = {
     );
   }
   // No await before this line: the canvas is captured as it is at the call.
-  return current().render({ kind: "canvas", png: canvas.toPng(), mode: canvas.mode, options });
+  return current().render({ kind: "canvas", png: canvas.toPng(), mode: canvas.mode });
 }
 
 /**

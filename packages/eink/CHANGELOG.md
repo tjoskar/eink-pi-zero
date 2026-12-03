@@ -26,10 +26,6 @@ All notable changes to `@tjoskar/eink` are documented here. The format is based 
 - `Fragment` (`<>…</>`) returns a plain `<view>` element. It was its own `"fragment"` element, which was laid out and drawn exactly like a view without a background.
 - An element type that is not `view`, `text`, `image` or `linechart` (only possible without type checking) is drawn as its background only. Before, `render()` logged a warning and drew its children too.
 
-### Deprecated
-
-- `RenderOptions.clear`: call `clearDisplay()` before `renderToDisplay()` instead. It still works as before.
-
 ### Removed
 
 - **Breaking:** `Canvas.fillText()`, `setFont()`, `setFillColor()`, `fillRect()`, `strokeRect()`, `beginPath()`, `moveTo()`, `lineTo()`, `stroke()`, `setTextBaseline()`, `setTextAlign()`, `fill()`, `setStrokeColor()`, `setLineWidth()` and `arc()`: use the same call or property on `Canvas.ctx`, e.g. `canvas.ctx.font = …` for `canvas.setFont(…)`.
@@ -37,6 +33,7 @@ All notable changes to `@tjoskar/eink` are documented here. The format is based 
 - **Breaking:** `Canvas.clear()`: a new canvas is already white; create one per frame.
 - **Breaking:** the `flexGrow` prop: use `flex`, which sets the same value.
 - **Breaking:** `getCachePath()`: use `createCache()`, which also handles reading, writing and freshness.
+- **Breaking:** `renderToDisplay()`'s options and the `RenderOptions` type. For `clear: true`, call `clearDisplay()` before `renderToDisplay()`. For `fast`, nothing: a `mono` canvas always follows the cycle (the first render clears first, then 5 fast and 1 normal).
 
 ## [1.0.0] - 2026-12-01
 

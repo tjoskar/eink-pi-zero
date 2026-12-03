@@ -115,6 +115,6 @@ In mock mode:
 2. **Layout engine** (Yoga) computes flexbox positions
 3. **Canvas** (@napi-rs/canvas) draws elements to pixels, in `mono` or `gray4` render mode
 4. **`renderToDisplay(canvas)`** exports the canvas to PNG right away, then waits for the refresh guard
-5. **`hardware.ts`** picks the init, in one place: `gray4` is always a 4-gray init; for `mono` the first render clears with a normal init, then fast with a normal init every 6th render, unless the app passes `fast` or `clear`. A `clearDisplay()` is a white mono refresh with a normal init; one that waits is drawn before the latest frame, never replaced by it
+5. **`hardware.ts`** picks the init, in one place: `gray4` is always a 4-gray init; for `mono` the first render clears with a normal init, then fast with a normal init every 6th render. A `clearDisplay()` is a white mono refresh with a normal init; one that waits is drawn before the latest frame, never replaced by it
 6. **`panel.ts`** converts the PNG to panel bytes (`image.ts`) before waking the panel, then runs the init, the optional Clear and the refresh, and stops between those steps once cleanup has started
 7. **`epd.ts`** powers the panel on, runs that init, sends the frame over SPI, waits for BUSY and puts the panel into deep sleep with its power off
