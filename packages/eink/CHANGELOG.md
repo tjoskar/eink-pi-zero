@@ -4,6 +4,8 @@ All notable changes to `@tjoskar/eink` are documented here. The format is based 
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-03
+
 ### Added
 
 - `Canvas.ctx`: the standard Canvas 2D context, for drawing directly on a canvas. On a `gray4` canvas, draw images with `Canvas.drawImage()`, which dithers them; `ctx.drawImage()` does not.
@@ -78,5 +80,6 @@ First published release. The entries below are changes since the code the PDF bo
 
 - **Breaking (visual):** 12 icon names drew another glyph than their name: `thermostat`, `wb_iridescent`, `air`, `umbrella`, `thunderstorm`, `severe_cold`, `blur_on`, `wind_power`, `light`, `local_laundry_service`, `dry_cleaning` and `local_fire_department`. They now draw their own glyph; to keep the old look, use the name of the glyph it drew (e.g. `severe_cold` drew `weather_snowy`, `wind_power` drew `air`, `wb_iridescent` drew `sunny`, `local_fire_department` drew `directions_car`). A test checks every name against the font.
 
-[Unreleased]: https://github.com/tjoskar/eink-pi-zero/compare/eink-v1.0.0...HEAD
+[Unreleased]: https://github.com/tjoskar/eink-pi-zero/compare/eink-v2.0.0...HEAD
+[2.0.0]: https://github.com/tjoskar/eink-pi-zero/compare/eink-v1.0.0...eink-v2.0.0
 [1.0.0]: https://github.com/tjoskar/eink-pi-zero/releases/tag/eink-v1.0.0

@@ -1,5 +1,7 @@
-# Publishes @tjoskar/eink to npm when a tag eink-v<version> is pushed from main.
-# Versions below 1.0.0 run everything but publish with --dry-run.
+# Stages @tjoskar/eink on npm when a tag eink-v<version> is pushed from main.
+# The trusted publisher may only stage (`npm stage publish`): a maintainer
+# approves the staged version with 2FA before anyone can install it.
+# Versions below 1.0.0 run everything but stage with --dry-run.
 name: Release
 on:
   push:
@@ -33,7 +35,7 @@ jobs:
           if-no-files-found: error
 
   # No checkout of code to run and no install here: this job only holds the
-  # OIDC token and publishes the tarball the pack job checked.
+  # OIDC token and stages the tarball the pack job checked.
   publish:
     needs: pack
     runs-on: ubuntu-latest
@@ -50,7 +52,7 @@ jobs:
         with:
           name: tarball
           path: release
-      - name: npm publish
+      - name: npm stage publish
         run: |
           version=${GITHUB_REF_NAME#eink-v}
           if [[ $version == *-* ]]; then
@@ -59,7 +61,8 @@ jobs:
           fi
           args=(--provenance --access public)
           if [[ $version == 0.* ]]; then
-            echo "::notice::Version below 1.0.0, publishing with --dry-run"
+            echo "::notice::Version below 1.0.0, staging with --dry-run"
             args+=(--dry-run)
           fi
-          npm publish ./release/*.tgz "${args[@]}"
+          npm stage publish ./release/*.tgz "${args[@]}"
+          echo "::notice::Staged $version. Approve it with 2FA: npm stage list @tjoskar/eink, then npm stage approve <stage-id>"
