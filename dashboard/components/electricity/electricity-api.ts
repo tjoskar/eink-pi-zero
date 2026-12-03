@@ -1,9 +1,13 @@
-import { fetchJson, createCache } from "@tjoskar/eink";
+import { createCache } from "@tjoskar/eink";
+import { cachedJson } from "../../cached-json.ts";
 import { config } from "../../config.ts";
 
 const TIBBER_API_URL = "https://api.tibber.com/v1-beta/gql";
-const SHORT_WINDOW_TTL = 300; // 5 minutes (seconds)
 const MAX_AGE = 86400; // 24 hours (seconds)
+/** Tibber usually publishes tomorrow's prices between 13:00 and 15:00. */
+const TOMORROW_PUBLISHED_HOUR = 13;
+/** While waiting for tomorrow's prices, ask Tibber at most this often. */
+const WAITING_TTL = 300; // 5 minutes (seconds)
 
 const TIBBER_QUERY = `{
   viewer {
@@ -44,7 +48,8 @@ export interface ElectricityData {
   prices: number[];
   highlightIndex: number;
   levelLabel: string;
-  currentPrice: number;
+  /** Öre/kWh for the current hour, or null when no price covers now. */
+  currentPrice: number | null;
   consumption: number[];
   consumptionCosts: number[];
 }
@@ -78,37 +83,48 @@ interface TibberResponse {
   };
 }
 
+const sameDay = (a: Date, b: Date) =>
+  a.getFullYear() === b.getFullYear() &&
+  a.getMonth() === b.getMonth() &&
+  a.getDate() === b.getDate();
+
+/**
+ * Whether cached prices can be shown without asking Tibber. Stale when they
+ * are not today's (after midnight, yesterday's "today" is useless), and in
+ * the afternoon until tomorrow's prices are in, re-checked every 5 minutes.
+ * `timestamp` is when they were cached, in seconds.
+ */
+export function isPriceCacheFresh(
+  { timestamp, data }: { timestamp: number; data: TibberResponse },
+  now: Date,
+): boolean {
+  const age = now.getTime() / 1000 - timestamp;
+  if (age > MAX_AGE) return false;
+
+  const priceInfo = data.data?.viewer?.homes?.[0]?.currentSubscription?.priceInfo;
+  const firstToday = priceInfo?.today?.[0];
+  if (!firstToday || !sameDay(new Date(firstToday.startsAt), now)) return false;
+
+  const waitingForTomorrow =
+    !priceInfo?.tomorrow?.length && now.getHours() >= TOMORROW_PUBLISHED_HOUR;
+  return waitingForTomorrow ? age < WAITING_TTL : true;
+}
+
 const cache = createCache<TibberResponse>({
   file: "electricity_cache.json",
   label: "Electricity",
-  isFresh({ timestamp }) {
-    const age = Date.now() / 1000 - timestamp;
-    if (age > MAX_AGE) return false;
-    const h = new Date().getHours();
-    return h >= 13 && h < 15 ? age < SHORT_WINDOW_TTL : true;
-  },
+  isFresh: (entry) => isPriceCacheFresh(entry, new Date()),
 });
 
-async function fetchTibberPrices(): Promise<TibberResponse | null> {
-  const token = config.tibberToken;
-  if (!token) {
-    console.error("TIBBER_TOKEN not set");
-    return null;
-  }
-
-  return fetchJson<TibberResponse>(TIBBER_API_URL, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({ query: TIBBER_QUERY }),
-    timeout: config.apiTimeout,
-    label: "Tibber",
-  });
+/**
+ * On errors Tibber's GraphQL API answers HTTP 200 with `{ errors, data: null }`;
+ * that must neither be shown nor replace a good cache.
+ */
+function isTibberResponse(data: unknown): data is TibberResponse {
+  return Array.isArray((data as TibberResponse | null)?.data?.viewer?.homes);
 }
 
-function processResponse(data: TibberResponse): ElectricityData | null {
+export function processResponse(data: TibberResponse, now = Date.now()): ElectricityData | null {
   try {
     const homes = data.data?.viewer?.homes;
     if (!homes || homes.length === 0) return null;
@@ -122,7 +138,6 @@ function processResponse(data: TibberResponse): ElectricityData | null {
     const prices = combined.map((e) => Math.trunc(e.total * 100));
 
     // Determine highlight index: entry whose startsAt <= now < next startsAt
-    const now = Date.now();
     let highlightIndex = -1;
 
     for (let i = 0; i < combined.length; i++) {
@@ -151,22 +166,18 @@ function processResponse(data: TibberResponse): ElectricityData | null {
       levelLabel = LEVEL_LABEL_SV[level] ?? level;
     }
 
-    // Current price
-    const currentPrice =
-      highlightIndex >= 0 && highlightIndex < prices.length ? prices[highlightIndex] : 0;
+    const currentPrice = highlightIndex >= 0 ? prices[highlightIndex] : null;
 
     // Consumption nodes
     const nodes = homes[0].consumption?.nodes ?? [];
     const consumption: number[] = [];
     const consumptionCosts: number[] = [];
 
+    // Keep only days with both values, so each cost label stays under its bar.
     for (const n of nodes) {
-      if (n.consumption != null) {
-        consumption.push(n.consumption);
-      }
-      if (n.cost != null) {
-        consumptionCosts.push(n.cost);
-      }
+      if (n.consumption == null || n.cost == null) continue;
+      consumption.push(n.consumption);
+      consumptionCosts.push(n.cost);
     }
 
     return {
@@ -184,22 +195,24 @@ function processResponse(data: TibberResponse): ElectricityData | null {
 }
 
 export async function getElectricityData(): Promise<ElectricityData | null> {
-  const cached = cache.read();
-  if (cached) {
-    return processResponse(cached);
+  if (!config.tibberToken) {
+    console.error("TIBBER_TOKEN not set");
+    return null;
   }
 
-  const fetched = await fetchTibberPrices();
-  if (fetched) {
-    cache.write(fetched);
-    return processResponse(fetched);
-  }
-
-  const stale = cache.read(true);
-  if (stale) {
-    console.log("Using stale electricity cache as fallback");
-    return processResponse(stale);
-  }
-
-  return null;
+  const response = await cachedJson({
+    cache,
+    label: "Tibber",
+    url: TIBBER_API_URL,
+    init: {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${config.tibberToken}`,
+      },
+      body: JSON.stringify({ query: TIBBER_QUERY }),
+    },
+    isValid: isTibberResponse,
+  });
+  return response ? processResponse(response) : null;
 }

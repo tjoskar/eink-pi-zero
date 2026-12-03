@@ -4,13 +4,17 @@ import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 const cacheDir = join(process.cwd(), ".cache");
 let dirCreated = false;
 
-export function getCachePath(filename: string): string {
+/** The path of a file in the `.cache` directory, which is created if missing. */
+export function cacheFilePath(filename: string): string {
   if (!dirCreated) {
     mkdirSync(cacheDir, { recursive: true });
     dirCreated = true;
   }
   return join(cacheDir, filename);
 }
+
+/** @deprecated Use `createCache()`, which also handles reading and freshness. */
+export const getCachePath: (filename: string) => string = cacheFilePath;
 
 interface CacheEnvelope<T> {
   timestamp: number;
@@ -25,7 +29,7 @@ export interface CacheOptions<T> {
 }
 
 export function createCache<T>(opts: CacheOptions<T>) {
-  const path = getCachePath(opts.file);
+  const path = cacheFilePath(opts.file);
   const label = opts.label ?? opts.file;
   const isFresh =
     opts.isFresh ??
@@ -37,7 +41,7 @@ export function createCache<T>(opts: CacheOptions<T>) {
       try {
         if (!existsSync(path)) return null;
         const envelope: CacheEnvelope<T> = JSON.parse(readFileSync(path, "utf-8"));
-        if (!envelope.data) return null;
+        if (envelope.data == null) return null;
         if (allowStale || isFresh(envelope)) return envelope.data;
         return null;
       } catch (err) {

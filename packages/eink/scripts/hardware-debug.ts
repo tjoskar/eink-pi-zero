@@ -19,6 +19,7 @@ import * as readline from "node:readline";
 import { initHardware, onButtonPress, setLed, renderToDisplay } from "../src/hardware.ts";
 import { existsSync } from "node:fs";
 import { Canvas } from "../src/canvas/napi-canvas.ts";
+import { IS_MOCK } from "../src/env.ts";
 
 const rl = readline.createInterface({
   input: process.stdin,
@@ -82,7 +83,7 @@ async function handleCommand(line: string): Promise<boolean> {
           break;
         }
         console.log(`Rendering ${path}${variant ? ` (${variant})` : ""}...`);
-        const canvas = Canvas.create(800, 480, { mode: variant === "gray4" ? "gray4" : "mono" });
+        const canvas = new Canvas(800, 480, { mode: variant === "gray4" ? "gray4" : "mono" });
         await canvas.drawImage(path, 0, 0, 800, 480);
         await renderToDisplay(canvas, { fast: variant === "fast" });
         console.log(`✓ Rendered ${path}`);
@@ -113,7 +114,7 @@ async function main(): Promise<void> {
   console.log('Type "help" for available commands.\n');
 
   // Check if running in mock mode
-  if (process.env.MOCK === "1") {
+  if (IS_MOCK) {
     console.log("Running in MOCK mode - hardware commands will be simulated.\n");
   }
 

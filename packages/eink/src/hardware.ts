@@ -7,13 +7,11 @@
  * its power off. Renders never overlap, and a refresh guard keeps a buggy
  * app from wearing out the panel (see `RefreshLimits`).
  */
-import { writeFile } from "node:fs/promises";
-import { PNG } from "pngjs";
 import { clock } from "./clock.ts";
 import { IS_MOCK } from "./env.ts";
-import { quantizeGray4 } from "./gray4.ts";
-import { Canvas } from "./canvas/napi-canvas.ts";
+import { Canvas, type RenderMode } from "./canvas/napi-canvas.ts";
 import { HEIGHT, WIDTH } from "./driver/epd.ts";
+import { createMockPanel } from "./driver/mock-panel.ts";
 import type { Frame, Panel } from "./driver/panel.ts";
 
 /** Button press callback type */
@@ -26,15 +24,19 @@ export type ButtonCallback = () => void;
 export interface RenderOptions {
   /** Use fast init mode (faster refresh, less clean) */
   fast?: boolean;
-  /** Clear display before rendering */
+  /**
+   * Clear display before rendering
+   * @deprecated Call `clearDisplay()` before `renderToDisplay()` instead.
+   */
   clear?: boolean;
 }
 
 /**
  * How often the panel may refresh. A render that comes too soon waits; if
- * several wait, only the latest frame is drawn. Reaching `perHour` means the
- * app is stuck in a render loop: the process logs an error, cleans up and
- * exits with `REFRESH_LOOP_EXIT_CODE`, which the systemd unit does not restart.
+ * several wait, only the latest frame is drawn (a waiting Clear is kept and
+ * drawn first). Reaching `perHour` means the app is stuck in a render loop:
+ * the process logs an error, cleans up and exits with
+ * `REFRESH_LOOP_EXIT_CODE`, which the systemd unit does not restart.
  */
 export interface RefreshLimits {
   /** From the end of one render to the start of the next (ms). */
@@ -59,10 +61,13 @@ export interface HardwareHandle extends AsyncDisposable {
   cleanup(): Promise<void>;
 }
 
-type PanelApi = Pick<Panel, "render" | "setLed" | "watchButton" | "release">;
+/** What `Hardware` needs from a panel: the real `Panel` or the mock one. */
+export type PanelApi = Pick<Panel, "render" | "setLed" | "watchButton" | "release">;
 
-/** A canvas as it was when `renderToDisplay` was called; `isClear` only changes the log. */
-type Image = Pick<Frame, "png" | "mode"> & { isClear?: boolean };
+/** What an app asked for: a canvas as it was at the call, or a Clear. */
+type Request =
+  | { kind: "canvas"; png: Uint8Array; mode: RenderMode; options: RenderOptions }
+  | { kind: "clear" };
 
 /** How often to use normal init instead of fast, counted in renders. */
 const NORMAL_INIT_INTERVAL = 6;
@@ -75,14 +80,20 @@ interface Waiter {
   reject(err: unknown): void;
 }
 
+/** A request not drawn yet, and everyone waiting for it. */
+interface Pending {
+  request: Request;
+  waiters: Waiter[];
+}
+
 class Hardware {
   readonly #panel: PanelApi;
   readonly #limits: RefreshLimits;
   readonly #stopping = new AbortController();
   #stopped: Promise<void> | null = null;
 
-  /** The latest frame not drawn yet, and everyone waiting for a frame. */
-  #pending: { image: Image; options: RenderOptions; waiters: Waiter[] } | null = null;
+  /** Not drawn yet, in order: at most one Clear, then at most one canvas (the latest). */
+  #queue: Pending[] = [];
   /** True while the draw loop runs; cleared synchronously when it ends. */
   #isDrawing = false;
   #drawing: Promise<void> = Promise.resolve();
@@ -113,15 +124,30 @@ class Hardware {
     }
   }
 
-  render(image: Image, options: RenderOptions): Promise<void> {
+  render(request: Request): Promise<void> {
     if (this.#stopping.signal.aborted) {
       return Promise.reject(new Error("[hardware] already cleaned up"));
     }
     return new Promise((resolve, reject) => {
-      const waiters = [...(this.#pending?.waiters ?? []), { resolve, reject }];
-      this.#pending = { image, options, waiters };
+      this.#enqueue(request, { resolve, reject });
       if (!this.#isDrawing) this.#drawing = this.#drawLoop();
     });
+  }
+
+  /**
+   * A canvas replaces the waiting canvas, and its waiters wait for the new one.
+   * A Clear is never replaced: it waits ahead of any canvas.
+   */
+  #enqueue(request: Request, waiter: Waiter): void {
+    const same = this.#queue.find((p) => p.request.kind === request.kind);
+    if (same) {
+      same.request = request;
+      same.waiters.push(waiter);
+    } else if (request.kind === "clear") {
+      this.#queue.unshift({ request, waiters: [waiter] });
+    } else {
+      this.#queue.push({ request, waiters: [waiter] });
+    }
   }
 
   /** The one place renders start, so they never overlap. */
@@ -129,24 +155,20 @@ class Hardware {
     this.#isDrawing = true;
     try {
       const { signal } = this.#stopping;
-      while (this.#pending && !signal.aborted) {
+      while (this.#queue.length > 0 && !signal.aborted) {
         const wait = this.#msUntilAllowed();
         if (wait === "loop") return this.#stopRenderLoop();
         if (wait > 0) {
           await clock.sleep(wait, signal);
-          continue; // a newer frame may have arrived meanwhile
+          continue; // a newer canvas or a Clear may have arrived meanwhile
         }
 
-        const { image, options, waiters } = this.#pending;
-        this.#pending = null;
-        const frame = this.#frame(image, options);
+        const { request, waiters } = this.#queue.shift()!;
+        const { frame, label } = this.#frame(request);
         this.#renderStarts.push(clock.now());
         try {
-          await this.#panel.render(frame, () => {
-            if (signal.aborted) throw new Error("[hardware] render stopped: cleaning up");
-          });
-          const what = image.isClear ? "clear" : describe(frame);
-          console.log(`[hardware] Render #${this.#renderCount} complete (${what})`);
+          await this.#panel.render(frame, signal);
+          console.log(`[hardware] Render #${this.#renderCount} complete (${label})`);
           this.#renderCount++;
           for (const w of waiters) w.resolve();
         } catch (err) {
@@ -156,10 +178,31 @@ class Hardware {
         }
       }
     } finally {
-      // In the same tick as the loop's last check for a pending frame (not
-      // after an await), so a frame asked for right after always starts a new loop.
+      // In the same tick as the loop's last check for a pending request (not
+      // after an await), so a request right after always starts a new loop.
       this.#isDrawing = false;
     }
+  }
+
+  /**
+   * The one place the init is chosen. A Clear is a white normal refresh. A
+   * gray4 canvas is always a 4-gray refresh. A mono canvas follows `fast` and
+   * `clear` if the app passed either; otherwise the first render clears first,
+   * then 5 fast and 1 normal.
+   */
+  #frame(request: Request): { frame: Frame; label: string } {
+    if (request.kind === "clear") {
+      const white = new Canvas(WIDTH, HEIGHT, { mode: "mono" }).toPng();
+      return { frame: { png: white, init: "normal", clearFirst: false }, label: "clear" };
+    }
+    const { png, mode, options } = request;
+    if (mode === "gray4") return { frame: { png, init: "gray4" }, label: "gray4" };
+
+    const chosen = options.fast !== undefined || options.clear !== undefined;
+    const fast = chosen ? options.fast === true : this.#renderCount % NORMAL_INIT_INTERVAL !== 0;
+    const clearFirst = chosen ? options.clear === true : this.#renderCount === 0;
+    const init = fast ? "fast" : "normal";
+    return { frame: { png, init, clearFirst }, label: clearFirst ? `clear + ${init}` : init };
   }
 
   #msUntilAllowed(): number | "loop" {
@@ -183,16 +226,6 @@ class Hardware {
     );
     // Not awaited: stop() waits for this draw loop to finish.
     void this.stop().finally(() => process.exit(REFRESH_LOOP_EXIT_CODE));
-  }
-
-  /** First render clears, then 5 fast and 1 normal, unless `options` says otherwise. */
-  #frame({ png, mode }: Image, options: RenderOptions): Frame {
-    if (mode === "gray4") return { png, mode, fast: false, clear: false };
-    if (options.fast !== undefined || options.clear !== undefined) {
-      return { png, mode, fast: options.fast ?? false, clear: options.clear ?? false };
-    }
-    if (this.#renderCount === 0) return { png, mode, fast: false, clear: true };
-    return { png, mode, fast: this.#renderCount % NORMAL_INIT_INTERVAL !== 0, clear: false };
   }
 
   setLed(pin: number, state: boolean | "blink"): void {
@@ -227,9 +260,9 @@ class Hardware {
   stop(): Promise<void> {
     this.#stopped ??= (async () => {
       console.log("[hardware] Cleaning up...");
-      this.#stopping.abort();
-      const notDrawn = this.#pending?.waiters ?? [];
-      this.#pending = null;
+      this.#stopping.abort(new Error("[hardware] render stopped: cleaning up"));
+      const notDrawn = this.#queue.flatMap((p) => p.waiters);
+      this.#queue = [];
       for (const w of notDrawn)
         w.reject(new Error("[hardware] cleaned up before the frame was drawn"));
       await this.#drawing;
@@ -240,12 +273,6 @@ class Hardware {
     })();
     return this.#stopped;
   }
-}
-
-function describe(frame: Frame): string {
-  if (frame.mode === "gray4") return "gray4";
-  if (frame.clear) return "clear + normal";
-  return frame.fast ? "fast" : "normal";
 }
 
 let hardware: Hardware | null = null;
@@ -287,32 +314,25 @@ export async function initHardware(options: HardwareOptions = {}): Promise<Hardw
  * Resolves once this frame, or a newer one that replaced it while waiting,
  * has been drawn.
  */
-export function renderToDisplay(canvas: Canvas, options: RenderOptions = {}): Promise<void> {
-  try {
-    // Before the refresh guard, so a bad frame never waits or counts as a render.
-    if (canvas.width !== WIDTH || canvas.height !== HEIGHT) {
-      throw new Error(
-        `[hardware] the canvas is ${canvas.width}x${canvas.height}, the panel is ${WIDTH}x${HEIGHT}`,
-      );
-    }
-    return current().render({ png: canvas.toPng(), mode: canvas.mode }, options);
-  } catch (err) {
-    return Promise.reject(err);
+export async function renderToDisplay(canvas: Canvas, options: RenderOptions = {}): Promise<void> {
+  // Before the refresh guard, so a bad frame never waits or counts as a render.
+  if (canvas.width !== WIDTH || canvas.height !== HEIGHT) {
+    throw new Error(
+      `[hardware] the canvas is ${canvas.width}x${canvas.height}, the panel is ${WIDTH}x${HEIGHT}`,
+    );
   }
+  // No await before this line: the canvas is captured as it is at the call.
+  return current().render({ kind: "canvas", png: canvas.toPng(), mode: canvas.mode, options });
 }
 
 /**
  * Clear the panel: a white mono full refresh (normal init), logged as
- * `(clear)`. Counts as a render for the refresh guard.
+ * `(clear)`. Counts as a render for the refresh guard. A Clear that has to
+ * wait is never replaced by a later `renderToDisplay()`: it is drawn first,
+ * then the latest canvas.
  */
-export function clearDisplay(): Promise<void> {
-  try {
-    const white = Canvas.create(WIDTH, HEIGHT, { mode: "mono" });
-    const image = { png: white.toPng(), mode: "mono" as const, isClear: true };
-    return current().render(image, { fast: false, clear: false });
-  } catch (err) {
-    return Promise.reject(err);
-  }
+export async function clearDisplay(): Promise<void> {
+  return current().render({ kind: "clear" });
 }
 
 /** Call `callback` on every press of the button on `pin` (to ground; pull-up and debounce built in). */
@@ -323,54 +343,4 @@ export async function onButtonPress(pin: number, callback: ButtonCallback): Prom
 /** Set the LED on `pin`: on, off, or blink until the next call. */
 export async function setLed(pin: number, state: boolean | "blink"): Promise<void> {
   current().setLed(pin, state);
-}
-
-/** A gray4 frame as the panel shows it: every pixel at its nearest level. */
-function asPanelShows(png: Uint8Array): Uint8Array {
-  const image = PNG.sync.read(Buffer.from(png));
-  quantizeGray4(image.data);
-  return PNG.sync.write(image);
-}
-
-function createMockPanel(): PanelApi {
-  const buttons: (() => void)[] = [];
-  const onKey = (key: string) => {
-    // Ctrl+C: restore the terminal and emit SIGINT locally, so the normal
-    // signal handling runs full cleanup (process.emit, not process.kill(0),
-    // so a parent like tsx --watch is not signalled before cleanup is done).
-    if (key === "\u0003") {
-      if (process.stdin.isTTY) process.stdin.setRawMode(false);
-      process.emit("SIGINT");
-      return;
-    }
-    if (key.toLowerCase() === "b") {
-      console.log("[hardware] Mock button pressed (keyboard 'b')");
-      for (const press of buttons) press();
-    }
-  };
-  if (process.stdin.isTTY) process.stdin.setRawMode(true);
-  process.stdin.setEncoding("utf8");
-  process.stdin.on("data", onKey);
-  process.stdin.resume();
-  console.log("[hardware] Mock mode - press 'b' to simulate a button press");
-
-  return {
-    async render(frame) {
-      await writeFile("preview.png", frame.mode === "gray4" ? asPanelShows(frame.png) : frame.png);
-      console.log(`[hardware] Mock render (${frame.mode}): preview.png`);
-    },
-    setLed(pin, state) {
-      console.log(
-        `[hardware] Mock LED pin ${pin}: ${state === "blink" ? "BLINK" : state ? "ON" : "OFF"}`,
-      );
-    },
-    watchButton(_pin, onPress) {
-      buttons.push(onPress);
-    },
-    release() {
-      if (process.stdin.isTTY) process.stdin.setRawMode(false);
-      process.stdin.off("data", onKey);
-      process.stdin.pause();
-    },
-  };
 }

@@ -15,7 +15,7 @@
  * registerIconFont();
  *
  * // Now you can use these fonts in your JSX:
- * // <text font="24px Noto Sans">Hello</text>
+ * // <text size={24} font="Noto Sans">Hello</text>
  * // <Icon name="home" size={32} />
  * ```
  *
@@ -25,8 +25,8 @@
  * registerFont("./fonts/roboto-bold.ttf", "Roboto-Bold");
  *
  * // Use in JSX:
- * // <text font="24px Roboto">Regular text</text>
- * // <text font="24px Roboto-Bold">Bold text</text>
+ * // <text size={24} font="Roboto">Regular text</text>
+ * // <text size={24} font="Roboto-Bold">Bold text</text>
  * ```
  */
 

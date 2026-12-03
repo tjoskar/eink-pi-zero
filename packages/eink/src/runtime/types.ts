@@ -87,21 +87,34 @@ export interface ImageProps extends BaseProps {
   src: string;
 }
 
-/** Props for <linechart> elements */
+/** Props for <linechart> elements, and for the `LineChart` component */
 export interface LineChartProps extends BaseProps {
-  /** Array of data values to plot */
+  /** Array of numeric data values to plot */
   data: number[];
 
-  /** Index of the data point to mark/highlight */
+  /**
+   * Index of the data point to highlight.
+   * Renders as a larger, more visible marker.
+   */
   markedIndex?: number;
 
-  /** Number of labels to show on X axis (evenly distributed) */
+  /**
+   * Number of labels to show on the X axis.
+   * Labels are evenly distributed across the data range.
+   */
   xLabelCount?: number;
 
-  /** Number of labels to show on Y axis (evenly distributed from min to max) */
+  /**
+   * Number of labels to show on the Y axis.
+   * Labels show values from min to max of the data.
+   */
   yLabelCount?: number;
 
-  /** Custom labels for X axis (overrides xLabelCount) */
+  /**
+   * Custom labels for the X axis.
+   * When provided, overrides xLabelCount.
+   * Labels are evenly distributed across the chart width.
+   */
   xLabels?: string[];
 
   /** Show axis lines (default: true). Labels are still shown when false. */
@@ -160,7 +173,7 @@ export namespace JSX {
      * <text size={32} weight="bold">Title</text>
      *
      * // Custom font family
-     * <text size={16} font="Roboto" color="gray">Subtitle</text>
+     * <text size={16} font="Roboto" color="darkGray">Subtitle</text>
      * ```
      */
     text: TextProps;

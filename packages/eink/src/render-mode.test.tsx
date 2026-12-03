@@ -56,8 +56,8 @@ test("a canvas has no default render mode", () => {
   // @ts-expect-error: the mode is required
   expect(() => new Canvas(10, 10)).toThrow(/mode must be "mono" or "gray4"/);
   // @ts-expect-error: only mono and gray4 exist
-  expect(() => Canvas.create(10, 10, { mode: "color" })).toThrow(/mode must be/);
-  expect(Canvas.create(10, 10, { mode: "gray4" }).mode).toBe("gray4");
+  expect(() => new Canvas(10, 10, { mode: "color" })).toThrow(/mode must be/);
+  expect(new Canvas(10, 10, { mode: "gray4" }).mode).toBe("gray4");
 });
 
 test("on a gray4 canvas an image is dithered to the four levels, keeping its tone", async () => {

@@ -1,5 +1,5 @@
 import { test, expect, afterEach } from "vitest";
-import { createCache, getCachePath } from "./cache.ts";
+import { createCache, cacheFilePath } from "./cache.ts";
 import { unlinkSync } from "node:fs";
 
 const testFiles: string[] = [];
@@ -7,7 +7,7 @@ const testFiles: string[] = [];
 function cleanup() {
   for (const file of testFiles) {
     try {
-      unlinkSync(getCachePath(file));
+      unlinkSync(cacheFilePath(file));
     } catch {}
   }
   testFiles.length = 0;
@@ -42,4 +42,12 @@ test("createCache read with allowStale returns expired data", () => {
   const cache = createCache<string>({ file, ttlSeconds: 0 });
   cache.write("stale data");
   expect(cache.read(true)).toBe("stale data");
+});
+
+test.each([0, "", false])("createCache keeps the falsy value %j", (value) => {
+  const file = `test-falsy-${typeof value}-${Date.now()}.json`;
+  testFiles.push(file);
+  const cache = createCache<number | string | boolean>({ file });
+  cache.write(value);
+  expect(cache.read()).toBe(value);
 });

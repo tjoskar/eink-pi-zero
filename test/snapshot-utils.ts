@@ -25,8 +25,9 @@ export interface SnapshotOptions {
 /**
  * Compare a rendered PNG buffer against a stored reference image.
  *
- * - First run (no reference): saves the buffer as the new reference.
- * - UPDATE_SNAPSHOTS=1: overwrites the reference.
+ * - UPDATE_SNAPSHOTS=1: writes the buffer as the (new) reference.
+ * - No reference: throws, so a renamed or deleted reference can't pass
+ *   silently. Create it with `pnpm test:snapshot:update`.
  * - Otherwise: pixel-compares and throws on mismatch.
  */
 export function assertSnapshot(actualPng: Buffer, opts: SnapshotOptions): void {
@@ -38,10 +39,19 @@ export function assertSnapshot(actualPng: Buffer, opts: SnapshotOptions): void {
 
   mkdirSync(snapshotsDir, { recursive: true });
 
-  // Update mode or first run — save as reference
-  if (process.env.UPDATE_SNAPSHOTS || !existsSync(refPath)) {
+  // Update mode — save as reference
+  if (process.env.UPDATE_SNAPSHOTS) {
     writeFileSync(refPath, new Uint8Array(actualPng));
     return;
+  }
+
+  if (!existsSync(refPath)) {
+    writeFileSync(actualPath, new Uint8Array(actualPng));
+    throw new Error(
+      `Missing reference image: ${refPath}\n` +
+        `  Actual: ${actualPath}\n` +
+        `  Run \`pnpm test:snapshot:update\` to create it, then commit it.`,
+    );
   }
 
   // Compare

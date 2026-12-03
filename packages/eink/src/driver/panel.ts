@@ -6,12 +6,13 @@ import { assertExpectedChip, LineRequest } from "./gpio.ts";
 import { assertAppPin, Epd } from "./epd.ts";
 import { toGray4Planes, toMonoFrame } from "./image.ts";
 
-export interface Frame {
-  png: Uint8Array;
-  mode: "mono" | "gray4";
-  fast: boolean;
-  clear: boolean;
-}
+/**
+ * One full refresh, as `hardware.ts` decided it: the init to run and, for a
+ * mono frame, whether to Clear first (a white refresh in the same wake).
+ */
+export type Frame =
+  | { png: Uint8Array; init: "gray4" }
+  | { png: Uint8Array; init: "normal" | "fast"; clearFirst: boolean };
 
 const LED_BLINK_MS = 500;
 const BUTTON_POLL_MS = 20;
@@ -37,29 +38,33 @@ export class Panel {
 
   /**
    * One full refresh, always ending in deep sleep with the panel's power off.
-   * `step` is called between steps; it throws to stop a render early.
+   * When `signal` aborts, the render stops before its next step.
    */
-  async render(frame: Frame, step: () => void): Promise<void> {
+  async render(frame: Frame, signal: AbortSignal): Promise<void> {
     // Convert before powering on, so a bad image never wakes the panel.
-    const gray4 = frame.mode === "gray4" ? toGray4Planes(frame.png) : null;
-    const mono = gray4 ? null : toMonoFrame(frame.png);
+    const display = this.#displayer(frame);
     try {
-      step();
-      await this.#epd.init(gray4 ? "gray4" : frame.fast ? "fast" : "normal");
-      if (gray4) {
-        step();
-        await this.#epd.display4Gray(gray4.plane10, gray4.plane13);
-      } else {
-        if (frame.clear) {
-          step();
-          await this.#epd.clear();
-        }
-        step();
-        await this.#epd.display(mono!);
+      signal.throwIfAborted();
+      await this.#epd.init(frame.init);
+      if (frame.init !== "gray4" && frame.clearFirst) {
+        signal.throwIfAborted();
+        await this.#epd.clear();
       }
+      signal.throwIfAborted();
+      await display();
     } finally {
       await this.#epd.sleep();
     }
+  }
+
+  /** The frame converted to panel bytes, ready to send. */
+  #displayer(frame: Frame): () => Promise<void> {
+    if (frame.init === "gray4") {
+      const { plane10, plane13 } = toGray4Planes(frame.png);
+      return () => this.#epd.display4Gray(plane10, plane13);
+    }
+    const mono = toMonoFrame(frame.png);
+    return () => this.#epd.display(mono);
   }
 
   setLed(pin: number, state: boolean | "blink"): void {

@@ -3,3 +3,7 @@
 .git
 .scratch
 .env
+**/.cache
+**/*.actual.png
+**/*.diff.png
+**/preview.png

@@ -17,14 +17,13 @@ import {
   fontPath,
 } from "@tjoskar/eink";
 
-setTheme({
-  ...EINK_BW_THEME,
-  defaultFont: "Noto Sans",
-});
-
-registerFont(fontPath("noto-sans-regular.ttf"), "Noto Sans");
-
 async function main(): Promise<void> {
+  setTheme({
+    ...EINK_BW_THEME,
+    defaultFont: "Noto Sans",
+  });
+  registerFont(fontPath("noto-sans-regular.ttf"), "Noto Sans");
+
   console.log("Render Fancy Hello World");
   const canvas = await renderApp();
 
@@ -33,8 +32,8 @@ async function main(): Promise<void> {
   await renderToDisplay(canvas);
 }
 
-export async function renderApp(): Promise<Canvas> {
-  const canvas = Canvas.create(800, 480, { mode: "gray4" });
+async function renderApp(): Promise<Canvas> {
+  const canvas = new Canvas(800, 480, { mode: "gray4" });
   const element = <App />;
   await render(element, canvas);
   return canvas;

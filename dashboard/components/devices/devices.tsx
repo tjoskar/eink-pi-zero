@@ -6,6 +6,16 @@
  * its icon.
  */
 import { Icon, createState } from "@tjoskar/eink";
+import {
+  type Device,
+  type DeviceCell,
+  type DeviceItem,
+  confirm,
+  deviceItems,
+  endTimeAppeared,
+  shownChanged,
+  withEndTime,
+} from "./device.ts";
 
 const STATECHANGE_PREFIX = "controlpanel/statechange/";
 const END_TIME_PREFIX = "controlpanel/end_time/";
@@ -22,48 +32,57 @@ export const ENGINE_HEATER_TOPIC = `${STATECHANGE_PREFIX}engine_heater`;
 /** Requests to switch the engine heater on or off. */
 export const ENGINE_HEATER_REQUEST_TOPIC = `${STATECHANGE_PREFIX}request/engine_heater`;
 
-export interface DeviceState {
-  label: string;
-  icon: string;
-  on: boolean;
-  /** When the running Device is expected to finish; shown only while on. */
-  endTime?: Date;
-  /** A Request got no answer; shown until the next Confirmed state. */
-  noAnswer?: boolean;
-}
-
 /** The Devices in the order they are shown, keyed by their statechange topic. */
-const initialDevices = new Map<string, DeviceState>([
+const initialDevices = new Map<string, Device>([
   [
     `${STATECHANGE_PREFIX}washing_machine`,
-    { label: "Washing Machine", icon: "local_laundry_service", on: false },
+    { label: "Washing Machine", icon: "local_laundry_service", confirmed: false },
   ],
-  [`${STATECHANGE_PREFIX}dryer`, { label: "Dryer", icon: "laundry", on: false }],
-  [`${STATECHANGE_PREFIX}dishwasher`, { label: "Dishwasher", icon: "flatware", on: false }],
-  [`${STATECHANGE_PREFIX}printer`, { label: "3D Printer", icon: "view_in_ar", on: false }],
-  [ENGINE_HEATER_TOPIC, { label: "Engine Heater", icon: "directions_car", on: false }],
+  [`${STATECHANGE_PREFIX}dryer`, { label: "Dryer", icon: "laundry", confirmed: false }],
+  [`${STATECHANGE_PREFIX}dishwasher`, { label: "Dishwasher", icon: "flatware", confirmed: false }],
+  [`${STATECHANGE_PREFIX}printer`, { label: "3D Printer", icon: "view_in_ar", confirmed: false }],
+  [ENGINE_HEATER_TOPIC, { label: "Engine Heater", icon: "directions_car", confirmed: false }],
   [
     `${STATECHANGE_PREFIX}bike_charger`,
-    { label: "Bike Charger", icon: "electric_bike", on: false },
+    { label: "Bike Charger", icon: "electric_bike", confirmed: false },
   ],
 ]);
 
-export const devicesState = createState(initialDevices);
+export const devicesState = createState<ReadonlyMap<string, Device>>(initialDevices);
+
+function store(topic: string, device: Device): void {
+  devicesState.set(new Map(devicesState.get()).set(topic, device));
+}
+
+/** The stored Device for a known statechange topic. */
+export function deviceCell(topic: string): DeviceCell {
+  if (!devicesState.get().has(topic)) throw new Error(`Unknown Device: ${topic}`);
+  return {
+    get: () => devicesState.get().get(topic)!,
+    set: (device) => store(topic, device),
+  };
+}
 
 /**
- * Store a Device's Confirmed state. Returns true (render) when it changed.
- * The engine heater is not handled here; see `engine-heater.ts`.
+ * Store a Device's Confirmed state. Returns true (render) when what is shown
+ * changed. The Dashboard hands the engine heater's Confirmed state to
+ * `engine-heater.ts` instead, which applies the same `confirm`.
  */
 export function setConfirmedState(topic: string, on: boolean): boolean {
-  const devices = devicesState.get();
-  const device = devices.get(topic);
-  if (!device || device.on === on) return false;
-  // A Device that turns off has finished; its End time must not show at its
-  // next run, even if the empty End time from Home Assistant is lost.
-  const endTime = on ? device.endTime : undefined;
-  devicesState.set(new Map(devices).set(topic, { ...device, on, endTime }));
-  console.log(`${device.label}: ${on ? "ON" : "OFF"}`);
-  return true;
+  const device = devicesState.get().get(topic);
+  if (!device) return false;
+  const next = confirm(device, on);
+  store(topic, next);
+  if (device.confirmed !== on) console.log(`${device.label}: ${on ? "ON" : "OFF"}`);
+  return shownChanged(device, next);
+}
+
+/**
+ * A topic under `controlpanel/statechange/`. The engine heater's Request
+ * topic lies there too, so callers must tell it apart.
+ */
+export function isStatechangeTopic(topic: string): boolean {
+  return topic.startsWith(STATECHANGE_PREFIX);
 }
 
 export function isEndTimeTopic(topic: string): boolean {
@@ -87,46 +106,42 @@ export function isEndTimeTopic(topic: string): boolean {
  */
 export function setEndTime(topic: string, payload: string): boolean {
   const deviceTopic = STATECHANGE_PREFIX + topic.slice(END_TIME_PREFIX.length);
-  const devices = devicesState.get();
-  const device = devices.get(deviceTopic);
+  const device = devicesState.get().get(deviceTopic);
   if (!device) return false;
 
   const time = new Date(payload);
   const endTime = payload === "" || Number.isNaN(time.getTime()) ? undefined : time;
-  devicesState.set(new Map(devices).set(deviceTopic, { ...device, endTime }));
-  return device.on && !device.endTime && endTime !== undefined;
+  const next = withEndTime(device, endTime);
+  store(deviceTopic, next);
+  return endTimeAppeared(device, next);
 }
 
 export function DeviceColumn() {
-  const devices = devicesState.get();
   return (
     <view direction="column" gap={8}>
-      {Array.from(devices.values(), (device) => (
-        <DeviceItem device={device} />
+      {deviceItems(devicesState.get().values()).map((item) => (
+        <DeviceView item={item} />
       ))}
     </view>
   );
 }
 
-const formatTime = (d: Date) =>
-  d.toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" });
-
-function DeviceItem({ device }: { device: DeviceState }) {
-  const icon = <DeviceIcon device={device} />;
-  if (!device.on || !device.endTime) return icon;
+function DeviceView({ item }: { item: DeviceItem }) {
+  const icon = <DeviceIcon item={item} />;
+  if (!item.endTime) return icon;
   return (
     <view direction="column" gap={2}>
       {icon}
       <text size={14} color="black">
-        {formatTime(device.endTime)}
+        {item.endTime}
       </text>
     </view>
   );
 }
 
-function DeviceIcon({ device }: { device: DeviceState }) {
-  const icon = <Icon name={device.icon} size={36} color={device.on ? "black" : "lightGray"} />;
-  if (!device.noAnswer) return icon;
+function DeviceIcon({ item }: { item: DeviceItem }) {
+  const icon = <Icon name={item.icon} size={36} color={item.on ? "black" : "lightGray"} />;
+  if (!item.noAnswer) return icon;
   return (
     <view direction="row" gap={4} align="center">
       {icon}

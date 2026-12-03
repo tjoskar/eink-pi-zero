@@ -1,26 +1,35 @@
 import type { Canvas } from "./canvas/napi-canvas.ts";
-import type { LayoutNode, LayoutResult, LayoutBox } from "./layout/types.ts";
-import { getLayoutEngine } from "./layout/mod.ts";
+import {
+  calculateLayout,
+  LAYOUT_KEYS,
+  type LayoutBox,
+  type LayoutNode,
+  type LayoutResult,
+  type LayoutStyle,
+} from "./layout/mod.ts";
 import type {
-  ElementProps,
+  ImageProps,
   JSXElement,
   JSXChildren,
   LineChartProps,
   TextProps,
+  ViewProps,
 } from "./runtime/types.ts";
-import { resolveColor, buildFontString, getDefaultFont } from "./theme.ts";
+import { resolveColor, buildFontString, getDefaultFont, getDefaultFontSize } from "./theme.ts";
 import { measureTextWidth, fitText } from "./canvas/measure-text.ts";
+import { drawLineChart } from "./components/line-chart.tsx";
 
 /**
  * An element with every function component called: only intrinsic elements
  * (and fragments) remain, and `children` holds the resolved child elements.
  * Strings and numbers stay in `props.children`, where <text> reads them.
  */
-interface ResolvedElement {
-  type: string;
-  props: ElementProps;
-  children: ResolvedElement[];
-}
+type ResolvedElement = (
+  | { type: "view" | "fragment"; props: ViewProps }
+  | { type: "text"; props: TextProps }
+  | { type: "image"; props: ImageProps }
+  | { type: "linechart"; props: LineChartProps }
+) & { children: ResolvedElement[] };
 
 /**
  * Call function components until an intrinsic element remains, or `null`
@@ -44,11 +53,12 @@ async function resolveTree(element: JSXElement): Promise<ResolvedElement | null>
   if (resolved === null) return null;
 
   const children = await Promise.all(childElements(resolved.props.children).map(resolveTree));
+  // The props were type-checked against JSX.IntrinsicElements for this type.
   return {
-    type: resolved.type as string,
+    type: resolved.type,
     props: resolved.props,
     children: children.filter((child): child is ResolvedElement => child !== null),
-  };
+  } as ResolvedElement;
 }
 
 /** The element children, without null/undefined, strings and numbers. */
@@ -88,6 +98,21 @@ function getTextContent(children: JSXChildren | undefined): string {
 }
 
 /**
+ * The font, family and content of a <text>, with the theme's defaults filled
+ * in. Layout and drawing both use it, so a text is measured with the same
+ * font it is drawn with.
+ */
+function textStyle(props: TextProps) {
+  const size = props.size ?? getDefaultFontSize();
+  return {
+    size,
+    font: buildFontString(size, props.font, props.weight),
+    family: props.font ?? getDefaultFont(),
+    text: getTextContent(props.children),
+  };
+}
+
+/**
  * Convert a JSX element tree to a layout node tree.
  *
  * Layout nodes only contain the style information needed for layout calculation.
@@ -99,185 +124,25 @@ function buildLayoutTree(element: ResolvedElement): LayoutNode {
   const { type, props } = element;
   const childNodes = element.children.map(buildLayoutTree);
 
-  // Calculate automatic height for text elements based on font size
-  // Line height is approximately 1.2x font size
   let height = props.height;
-  if (type === "text" && height === undefined) {
-    const textProps = props as TextProps;
-    if (textProps.size !== undefined) {
-      height = Math.ceil(textProps.size * 1.2);
+  let measureWidth: (() => number) | undefined;
+  if (type === "text") {
+    const { size, font, family, text } = textStyle(props);
+    // Without an explicit height, a text is one line tall (about 1.2× the font size)
+    height ??= Math.ceil(size * 1.2);
+    // Without an explicit width, a text is as wide as its content. Rounded up
+    // so Yoga's pixel rounding never makes the box narrower than the text.
+    if (props.width === undefined && childNodes.length === 0) {
+      measureWidth = () => Math.ceil(measureTextWidth(text, font, family));
     }
   }
 
-  // Text without an explicit width is as wide as its content
-  let measureWidth: (() => number) | undefined;
-  if (type === "text" && props.width === undefined && childNodes.length === 0) {
-    const textProps = props as TextProps;
-    const text = getTextContent(props.children);
-    const font = buildFontString(textProps.size, textProps.font, textProps.weight);
-    const family = textProps.font ?? getDefaultFont();
-    // Rounded up so Yoga's pixel rounding never makes the box narrower than the text
-    measureWidth = () => Math.ceil(measureTextWidth(text, font, family));
-  }
-
+  const style = Object.fromEntries(LAYOUT_KEYS.map((key) => [key, props[key]])) as LayoutStyle;
   return {
     measureWidth,
-    style: {
-      width: props.width,
-      height,
-      minWidth: props.minWidth,
-      maxWidth: props.maxWidth,
-      minHeight: props.minHeight,
-      maxHeight: props.maxHeight,
-      padding: props.padding,
-      gap: props.gap,
-      flex: props.flex,
-      flexGrow: props.flexGrow,
-      flexShrink: props.flexShrink,
-      flexWrap: props.flexWrap,
-      direction: props.direction,
-      align: props.align,
-      alignSelf: props.alignSelf,
-      justify: props.justify,
-    },
+    style: { ...style, height },
     children: childNodes,
   };
-}
-
-/**
- * Draw a line chart to the canvas.
- *
- * @param props - LineChart props
- * @param box - The bounding box for the chart
- * @param canvas - The canvas to draw to
- */
-function drawLineChart(props: LineChartProps, box: LayoutBox, canvas: Canvas): void {
-  const {
-    data,
-    markedIndex,
-    xLabelCount,
-    yLabelCount,
-    xLabels,
-    showAxisLines = true,
-    stepLine = false,
-  } = props;
-
-  if (!data || data.length === 0) return;
-
-  // Chart dimensions and margins for labels
-  const labelFont = buildFontString(12);
-  const yLabelWidth = yLabelCount ? 40 : 0;
-  const xLabelHeight = xLabelCount || xLabels ? 20 : 0;
-
-  const chartX = box.x + yLabelWidth;
-  const chartY = box.y;
-  const chartWidth = box.width - yLabelWidth;
-  const chartHeight = box.height - xLabelHeight;
-
-  // Calculate data bounds
-  const minValue = Math.min(...data);
-  const maxValue = Math.max(...data);
-  const valueRange = maxValue - minValue || 1; // Avoid division by zero
-
-  // Helper to convert data index to X coordinate
-  const indexToX = (index: number): number => {
-    return chartX + (index / (data.length - 1)) * chartWidth;
-  };
-
-  // Helper to convert value to Y coordinate (inverted, since Y grows downward)
-  const valueToY = (value: number): number => {
-    return chartY + chartHeight - ((value - minValue) / valueRange) * chartHeight;
-  };
-
-  // Draw Y-axis labels
-  if (yLabelCount && yLabelCount > 0) {
-    canvas.setFont(labelFont);
-    canvas.setFillColor(resolveColor("darkGray"));
-
-    for (let i = 0; i < yLabelCount; i++) {
-      const value = minValue + (valueRange * i) / (yLabelCount - 1);
-      const y = valueToY(value);
-      const label = Number.isInteger(value) ? String(value) : value.toFixed(1);
-      canvas.fillText(label, box.x, y + 4); // +4 for vertical centering
-    }
-  }
-
-  // Draw X-axis labels
-  if (xLabels || xLabelCount) {
-    canvas.setFont(labelFont);
-    canvas.setFillColor(resolveColor("darkGray"));
-
-    const labelsToShow = xLabels || [];
-    const count = xLabels ? xLabels.length : xLabelCount!;
-
-    for (let i = 0; i < count; i++) {
-      // Calculate which data index this label corresponds to
-      const dataIndex = Math.floor((i / (count - 1)) * (data.length - 1));
-
-      const x = indexToX(dataIndex);
-      const label = xLabels ? labelsToShow[i] : String(dataIndex);
-
-      // Center the label under the data point
-      canvas.fillText(label, x - 10, box.y + box.height - 4);
-    }
-  }
-
-  // Draw axis lines
-  if (showAxisLines) {
-    canvas.setStrokeColor(resolveColor("darkGray"));
-    canvas.setLineWidth(1);
-    canvas.beginPath();
-    // Y-axis
-    canvas.moveTo(chartX, chartY);
-    canvas.lineTo(chartX, chartY + chartHeight);
-    // X-axis
-    canvas.lineTo(chartX + chartWidth, chartY + chartHeight);
-    canvas.stroke();
-  }
-
-  // Draw the line graph
-  canvas.setStrokeColor(resolveColor("black"));
-  canvas.setLineWidth(2);
-  canvas.beginPath();
-  canvas.moveTo(indexToX(0), valueToY(data[0]));
-
-  if (stepLine) {
-    for (let i = 1; i < data.length; i++) {
-      // Horizontal line at previous value to current x
-      canvas.lineTo(indexToX(i), valueToY(data[i - 1]));
-      // Vertical jump to new value
-      canvas.lineTo(indexToX(i), valueToY(data[i]));
-    }
-  } else {
-    for (let i = 1; i < data.length; i++) {
-      canvas.lineTo(indexToX(i), valueToY(data[i]));
-    }
-  }
-  canvas.stroke();
-
-  // Draw marked point (larger, filled circle)
-  if (markedIndex !== undefined && markedIndex >= 0 && markedIndex < data.length) {
-    const x = indexToX(markedIndex);
-    const y = valueToY(data[markedIndex]);
-
-    // Outer circle (dark gray ring)
-    canvas.setFillColor(resolveColor("darkGray"));
-    canvas.beginPath();
-    canvas.arc(x, y, 8, 0, Math.PI * 2);
-    canvas.fill();
-
-    // Inner circle (white)
-    canvas.setFillColor(resolveColor("white"));
-    canvas.beginPath();
-    canvas.arc(x, y, 5, 0, Math.PI * 2);
-    canvas.fill();
-
-    // Center dot (black)
-    canvas.setFillColor(resolveColor("black"));
-    canvas.beginPath();
-    canvas.arc(x, y, 2, 0, Math.PI * 2);
-    canvas.fill();
-  }
 }
 
 /**
@@ -288,6 +153,21 @@ function drawLineChart(props: LineChartProps, box: LayoutBox, canvas: Canvas): v
  * @param canvas - The canvas to draw to
  */
 async function drawElement(
+  element: ResolvedElement,
+  layout: LayoutResult,
+  canvas: Canvas,
+): Promise<void> {
+  // Each element sets the font, colors and text alignment it needs; restoring
+  // afterwards keeps them from leaking into the elements drawn after it.
+  canvas.save();
+  try {
+    await drawElementContent(element, layout, canvas);
+  } finally {
+    canvas.restore();
+  }
+}
+
+async function drawElementContent(
   element: ResolvedElement,
   layout: LayoutResult,
   canvas: Canvas,
@@ -317,25 +197,19 @@ async function drawElement(
 
     case "text": {
       // Set text styles using theme
-      const textProps = props as TextProps;
-      const fontString = buildFontString(textProps.size, textProps.font, textProps.weight);
-      canvas.setFont(fontString);
-      canvas.setFillColor(resolveColor(textProps.color ?? "black"));
+      const style = textStyle(props);
+      canvas.setFont(style.font);
+      canvas.setFillColor(resolveColor(props.color ?? "black"));
 
       // Get text content, shortened with "…" if the box is too narrow
       const padding = props.padding ?? 0;
-      const text = fitText(
-        getTextContent(props.children),
-        box.width - 2 * padding,
-        fontString,
-        textProps.font ?? getDefaultFont(),
-      );
+      const text = fitText(style.text, box.width - 2 * padding, style.font, style.family);
 
       // Vertically center text within its box
       canvas.setTextBaseline("middle");
 
       // Horizontal alignment
-      const align = textProps.textAlign ?? "left";
+      const align = props.textAlign ?? "left";
       canvas.setTextAlign(align);
       let textX: number;
       if (align === "center") {
@@ -346,20 +220,18 @@ async function drawElement(
         textX = box.x + padding;
       }
       canvas.fillText(text, textX, box.y + box.height / 2);
-      canvas.setTextAlign("left");
       break;
     }
 
     case "image": {
-      const imageProps = props as { src?: string };
-      if (imageProps.src) {
-        await canvas.drawImage(imageProps.src, box.x, box.y, box.width, box.height);
+      if (props.src) {
+        await canvas.drawImage(props.src, box.x, box.y, box.width, box.height);
       }
       break;
     }
 
     case "linechart": {
-      drawLineChart(props as LineChartProps, box, canvas);
+      drawLineChart(props, box, canvas);
       break;
     }
 
@@ -406,10 +278,10 @@ async function drawChildren(
  *   return (
  *     <view direction="row" gap={20} padding={20}>
  *       <view flex={1} background="lightGray">
- *         <text font="24px sans-serif">Left Panel</text>
+ *         <text size={24}>Left Panel</text>
  *       </view>
  *       <view flex={2}>
- *         <text font="32px sans-serif">Main Content</text>
+ *         <text size={32} weight="bold">Main Content</text>
  *       </view>
  *     </view>
  *   );
@@ -436,14 +308,13 @@ export async function render(
 
   // Phase 2: Build layout tree and calculate positions
   const layoutTree = buildLayoutTree(resolved);
-  const engine = getLayoutEngine();
   const container: LayoutBox = {
     x: 0,
     y: 0,
     width: canvas.width,
     height: canvas.height,
   };
-  const layout = engine.calculate(layoutTree, container);
+  const layout = calculateLayout(layoutTree, container);
 
   // Phase 3: Draw to canvas
   await drawElement(resolved, layout, canvas);

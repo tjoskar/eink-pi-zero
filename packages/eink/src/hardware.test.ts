@@ -32,7 +32,7 @@ const BUTTON = 21;
 
 /** A canvas showing a fixture PNG (800x480). */
 async function fixture(name: string, mode: RenderMode = "mono"): Promise<Canvas> {
-  const canvas = Canvas.create(800, 480, { mode });
+  const canvas = new Canvas(800, 480, { mode });
   await canvas.drawImage(
     new URL(`driver/__fixtures__/${name}`, import.meta.url).pathname,
     0,
@@ -46,7 +46,7 @@ const golden = (name: string) =>
   readFileSync(new URL(`driver/__golden__/${name}.txt`, import.meta.url), "utf8");
 
 function solid(gray: number, mode: RenderMode = "mono"): Canvas {
-  const canvas = Canvas.create(800, 480, { mode });
+  const canvas = new Canvas(800, 480, { mode });
   canvas.setFillColor(`rgb(${gray}, ${gray}, ${gray})`);
   canvas.fillRect(0, 0, 800, 480);
   return canvas;
@@ -64,15 +64,10 @@ async function init(options?: HardwareOptions): Promise<HardwareHandle> {
 
 /** Advance fake time until `promise` settles (at most 2 hours). */
 async function run<T>(promise: Promise<T>): Promise<T> {
-  const state = { settled: false };
-  promise.then(
-    () => (state.settled = true),
-    () => (state.settled = true),
-  );
-  for (let ms = 0; !state.settled; ms += 50) {
-    if (ms > 2 * 3_600_000) throw new Error("did not settle within 2 hours");
-    await vi.advanceTimersByTimeAsync(50);
-  }
+  let settled = false;
+  const done = () => (settled = true);
+  promise.then(done, done);
+  await runUntil(() => settled);
   return promise;
 }
 
@@ -230,6 +225,41 @@ test("clearDisplay draws a white normal refresh and logs it as a clear", async (
   expect(log).toHaveBeenCalledWith("[hardware] Render #2 complete (normal)");
 });
 
+test("a Clear waiting for the refresh guard is not replaced by a render", async () => {
+  await init();
+  await run(renderToDisplay(WHITE, { fast: true }));
+  const drawn: string[] = [];
+  const cleared = clearDisplay().then(() => drawn.push("clear"));
+  const rendered = renderToDisplay(solid(0), { fast: true }).then(() => drawn.push("render"));
+  kernel.log = [];
+  await run(Promise.all([cleared, rendered]));
+
+  // Two refreshes, each resolving only its own promise: first white, then black.
+  expect(drawn).toEqual(["clear", "render"]);
+  expect(refreshedPlanes(kernel.log)).toEqual([
+    [0xff, 0x00], // white (mono sends the inverted frame first)
+    [0x00, 0xff], // black
+  ]);
+});
+
+test("renders while a Clear waits: the Clear, then only the latest frame", async () => {
+  await init();
+  await run(renderToDisplay(WHITE, { fast: true }));
+  const log = vi.spyOn(console, "log");
+  const cleared = clearDisplay();
+  const replaced = renderToDisplay(solid(0, "gray4"));
+  const latest = renderToDisplay(solid(85, "gray4"));
+  kernel.log = [];
+  await run(Promise.all([cleared, replaced, latest]));
+
+  expect(refreshedPlanes(kernel.log)).toEqual([
+    [0xff, 0x00], // the Clear: white mono
+    [0x00, 0xff], // dark gray in gray4; black was replaced before its turn
+  ]);
+  expect(log).toHaveBeenCalledWith("[hardware] Render #1 complete (clear)");
+  expect(log).toHaveBeenCalledWith("[hardware] Render #2 complete (gray4)");
+});
+
 test("SPI runs in mode 0 with 8 bits at 4 MHz, in transfers of at most 4096 bytes", async () => {
   await init();
   await run(renderToDisplay(await fixture("mono.png")));
@@ -322,20 +352,22 @@ test("BUSY is polled every 5 ms, with a status command before each read", async 
   });
 });
 
-test("a panel stuck BUSY fails the render after 30 s and its power still goes off", async () => {
+test("a panel stuck BUSY fails the render after 30 s and its power goes off at once", async () => {
   await init();
   kernel.busyAfter.set(0x12, Infinity);
-  const start = Date.now();
+  kernel.log = [];
   const render = renderToDisplay(WHITE, { fast: true });
   await expect(run(render)).rejects.toThrow(/BUSY after 30 s/);
   const refreshAt = kernel.log.find(
     (op) => op.op === "spi" && op.bytes[0] === 0x12 && op.dc === 0,
   )!.t;
+  // No sleep commands (they would wait for BUSY another 30 s), just power off.
   expect(lineTimes(PWR, 0).at(-1)! - refreshAt).toBeGreaterThanOrEqual(30_000);
+  expect(lineTimes(PWR, 0).at(-1)! - refreshAt).toBeLessThan(31_000);
+  expect(commands(kernel.log).at(-1)).toBe(0x12);
   expect([kernel.levels.get(PWR), kernel.levels.get(RST), kernel.levels.get(DC)]).toEqual([
     0, 0, 0,
   ]);
-  expect(Date.now() - start).toBeLessThan(5 * 60_000);
 
   // The next render starts from scratch and works once the panel answers.
   kernel.busyAfter.clear();
@@ -445,7 +477,7 @@ test("lines held by another app: a clear error, and nothing is left requested", 
 
 test("a canvas that is not 800x480 is rejected at once, without waking the panel", async () => {
   await init();
-  await expect(renderToDisplay(Canvas.create(480, 800, { mode: "mono" }))).rejects.toThrow(
+  await expect(renderToDisplay(new Canvas(480, 800, { mode: "mono" }))).rejects.toThrow(
     /480x800, the panel is 800x480/,
   );
   expect(kernel.log.some((op) => op.op === "spi")).toBe(false);

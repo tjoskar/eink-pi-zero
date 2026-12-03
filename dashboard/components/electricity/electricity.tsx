@@ -95,7 +95,9 @@ export async function ElectricitySection() {
     <view direction="column" gap={8} width={260}>
       {/* Price title */}
       <text size={14} color="black">
-        Elpris ({data.levelLabel} {data.currentPrice} öre/kWh)
+        {data.currentPrice === null
+          ? "Elpris"
+          : `Elpris (${data.levelLabel} ${data.currentPrice} öre/kWh)`}
       </text>
 
       {/* Price line chart */}

@@ -8,7 +8,8 @@
  * `uv_index` is the mean over the hour that ends at each timestamp.
  */
 
-import { fetchJson, createCache } from "@tjoskar/eink";
+import { createCache } from "@tjoskar/eink";
+import { cachedJson } from "../../cached-json.ts";
 import { config } from "../../config.ts";
 
 interface OpenMeteoResponse {
@@ -32,31 +33,14 @@ function isResponse(data: unknown): data is OpenMeteoResponse {
   return Array.isArray(hourly?.time) && Array.isArray(hourly?.uv_index);
 }
 
-async function fetchResponse(): Promise<OpenMeteoResponse | null> {
-  const cached = cache.read();
-  if (isResponse(cached)) return cached;
-
+function fetchResponse(): Promise<OpenMeteoResponse | null> {
   // Unix time avoids Open-Meteo's fixed-offset local times; `timezone=auto`
   // still makes the two days local days.
   const url =
     `https://api.open-meteo.com/v1/forecast` +
     `?latitude=${config.weatherLat}&longitude=${config.weatherLon}` +
     `&hourly=uv_index&timezone=auto&timeformat=unixtime&forecast_days=2`;
-  const fresh = await fetchJson<OpenMeteoResponse>(url, {
-    timeout: config.apiTimeout,
-    label: "UV",
-  });
-  if (isResponse(fresh)) {
-    cache.write(fresh);
-    return fresh;
-  }
-
-  const stale = cache.read(true);
-  if (isResponse(stale)) {
-    console.log("Using stale UV cache as fallback");
-    return stale;
-  }
-  return null;
+  return cachedJson({ cache, label: "UV", url, isValid: isResponse });
 }
 
 /** Hourly UV values, or an empty list when Open-Meteo fails and nothing is cached. */

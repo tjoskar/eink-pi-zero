@@ -1,12 +1,5 @@
 /**
- * True if running in mock mode.
- * Mock mode is enabled when MOCK=1 environment variable is set
+ * True if running in mock mode (MOCK=1): `initHardware()` then uses a mock
+ * panel that writes preview.png instead of driving the hardware.
  */
 export const IS_MOCK = process.env.MOCK === "1";
-
-/**
- * Log the current environment on module load.
- */
-if (IS_MOCK) {
-  console.log("[env] Running in MOCK mode (press 'b' to simulate button)");
-}

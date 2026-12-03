@@ -13,16 +13,16 @@ import {
   fontPath,
 } from "@tjoskar/eink";
 
-// Configure theme with custom default font
-setTheme({
-  ...EINK_BW_THEME,
-  defaultFont: "Noto Sans",
-});
-
-// Register fonts before rendering - required for Pi Zero which has no system fonts
-registerFont(fontPath("noto-sans-regular.ttf"), "Noto Sans");
-
 async function main(): Promise<void> {
+  // Configure theme with custom default font
+  setTheme({
+    ...EINK_BW_THEME,
+    defaultFont: "Noto Sans",
+  });
+
+  // Register fonts before rendering - required for Pi Zero which has no system fonts
+  registerFont(fontPath("noto-sans-regular.ttf"), "Noto Sans");
+
   console.log("Render Hello World");
   const canvas = await renderApp();
 
@@ -31,8 +31,8 @@ async function main(): Promise<void> {
   await renderToDisplay(canvas);
 }
 
-export async function renderApp(): Promise<Canvas> {
-  const canvas = Canvas.create(800, 480, { mode: "mono" });
+async function renderApp(): Promise<Canvas> {
+  const canvas = new Canvas(800, 480, { mode: "mono" });
   const element = <App />;
   await render(element, canvas);
   return canvas;
