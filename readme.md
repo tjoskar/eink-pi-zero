@@ -73,7 +73,7 @@ export function App() {
 
 ```tsx
 // examples/my-app/main.tsx
-import { Canvas, render, initHardware } from "@tjoskar/eink";
+import { initHardware } from "@tjoskar/eink";
 
 function App() {
   return (
@@ -85,12 +85,13 @@ function App() {
   );
 }
 
-const canvas = new Canvas(800, 480, { mode: "mono" });
-await render(<App />, canvas);
-
-await using hardware = await initHardware();
-await hardware.render(canvas);
+await using hardware = await initHardware({ mode: "mono" });
+await hardware.show(<App />);
 ```
+
+`initHardware()` takes the panel; `mode` is the render mode, `mono` (black and white) or `gray4` (four grays, newer panels only). `hardware.show()` renders the element to an 800x480 canvas and draws it. Call it again whenever what the app shows changes: the Framework builds one frame at a time and always draws the newest. A long-running app (one with a button or MQTT, see the Examples) ends with `await hardware.stopped;`, which resolves on Ctrl+C or when systemd stops it; the panel is put to sleep by itself.
+
+To render without the panel (a snapshot test, a PNG), use the lower-level `render(element, canvas)` on a `new Canvas(800, 480, { mode })`; `hardware.render(canvas)` draws such a canvas.
 
 Text is drawn in Noto Sans at 16px unless it sets `font` or `size`; set them on each `<text>` that needs another. Noto Sans and the icon font register themselves; register any other font with `registerFont(file, family)` before rendering with it.
 
