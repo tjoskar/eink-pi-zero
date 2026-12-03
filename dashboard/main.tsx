@@ -8,19 +8,9 @@
 import { App } from "./app.tsx";
 import { connectMqtt } from "./mqtt.ts";
 import { config, missingConfig } from "./config.ts";
-import {
-  deviceCell,
-  ENGINE_HEATER_TOPIC,
-  STATECHANGE_TOPICS,
-  ENGINE_HEATER_REQUEST_TOPIC,
-  END_TIME_TOPICS,
-  setEndTime,
-  setConfirmedState,
-} from "./components/devices/devices-data.ts";
-import { createEngineHeater } from "./components/devices/engine-heater.ts";
-import { READING_TOPICS, setReading } from "./readings.ts";
+import { DEVICE_TOPICS, createDevices } from "./components/devices/devices-data.ts";
+import { READING_TOPICS, isReadingTopic, setReading } from "./readings.ts";
 import { HA_STATUS_TOPIC, brokerConnected, brokerLost, setHaStatus } from "./offline.ts";
-import { parseMessage } from "./messages.ts";
 import { createRenderScheduler } from "./render-scheduler.ts";
 import { initHardware } from "@tjoskar/eink";
 
@@ -40,10 +30,26 @@ async function main(): Promise<void> {
   // Every frame is a 4-gray full refresh.
   await using hardware = await initHardware({ mode: "gray4" });
 
-  // Declared before `heater` and `mqtt`, which want renders; stopped
-  // explicitly at shutdown, before they go.
+  // Declared before `renders` (whose frames show it) and `mqtt`, so it is
+  // disposed after them: no Confirmed state can reach disposed Devices. It
+  // publishes and wants renders only on a button press or its revert, and the
+  // button is subscribed after both exist.
+  using devices = createDevices({
+    publish: (topic, payload) => mqtt.publish(topic, payload),
+    setLed(state) {
+      try {
+        hardware.setLed(ENGINE_HEATER_LED_PIN, state);
+      } catch (err) {
+        console.error("LED error", err instanceof Error ? err : undefined);
+      }
+    },
+    render: () => renders.want("engine heater"),
+  });
+
+  // Declared before `mqtt`, which wants renders; stopped explicitly at
+  // shutdown, before it goes.
   using renders = createRenderScheduler({
-    show: () => hardware.show(<App />),
+    show: () => hardware.show(<App devices={devices} />),
     clear: hardware.clear,
   });
 
@@ -54,27 +60,8 @@ async function main(): Promise<void> {
     return;
   }
 
-  // Declared before `mqtt` so it is disposed after it: no Confirmed state can
-  // reach a disposed heater. It only publishes on a button press, and the
-  // button is subscribed after `mqtt` exists.
-  using heater = createEngineHeater({
-    publish(payload) {
-      console.log(`Button: Engine Heater Request → ${payload.toUpperCase()}`);
-      mqtt.publish(ENGINE_HEATER_REQUEST_TOPIC, payload);
-    },
-    setLed(state) {
-      try {
-        hardware.setLed(ENGINE_HEATER_LED_PIN, state);
-      } catch (err) {
-        console.error("LED error", err instanceof Error ? err : undefined);
-      }
-    },
-    device: deviceCell(ENGINE_HEATER_TOPIC),
-    render: () => renders.want("engine heater"),
-  });
-
   await using mqtt = connectMqtt({
-    topics: [STATECHANGE_TOPICS, END_TIME_TOPICS, READING_TOPICS, HA_STATUS_TOPIC],
+    topics: [...DEVICE_TOPICS, READING_TOPICS, HA_STATUS_TOPIC],
     onMessage(topic, payload) {
       if (handleMessage(topic, payload)) renders.want("MQTT");
     },
@@ -83,30 +70,23 @@ async function main(): Promise<void> {
 
   /** Store a message; returns true if what it changed should be rendered. */
   function handleMessage(topic: string, payload: string): boolean {
-    const message = parseMessage(topic, payload);
-    if (!message) return false;
-    switch (message.kind) {
-      // A Reading and the Offline mark show at the next scheduled render,
-      // never trigger one.
-      case "reading":
-        setReading(message.topic, message.payload);
-        return false;
-      case "haStatus":
-        console.log(`Home Assistant status: ${message.payload}`);
-        setHaStatus(message.payload);
-        return false;
-      case "endTime":
-        return setEndTime(message.topic, message.payload);
-      case "engineHeaterConfirmed":
-        console.log(`Engine Heater Confirmed state: ${message.on ? "ON" : "OFF"}`);
-        return heater.confirmed(message.on);
+    // A Reading and the Offline mark show at the next scheduled render,
+    // never trigger one.
+    if (isReadingTopic(topic)) {
+      setReading(topic, payload);
+      return false;
     }
-    return setConfirmedState(message.topic, message.on);
+    if (topic === HA_STATUS_TOPIC) {
+      console.log(`Home Assistant status: ${payload}`);
+      setHaStatus(payload);
+      return false;
+    }
+    return devices.message(topic, payload);
   }
 
   await renders.start(mqtt.ready);
 
-  hardware.onButtonPress(ENGINE_HEATER_BUTTON_PIN, () => heater.press());
+  hardware.onButtonPress(ENGINE_HEATER_BUTTON_PIN, () => devices.press());
 
   await hardware.stopped;
 

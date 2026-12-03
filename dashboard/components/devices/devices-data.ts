@@ -1,113 +1,223 @@
 /**
- * The Devices' state: their topics, and storing the Confirmed states and End
- * times Home Assistant publishes. `device.ts` holds the rules; the view is
- * `devices.tsx`.
+ * The Devices: everything Home Assistant publishes about them, and the engine
+ * heater's button. `main.tsx` hands each MQTT message on the Devices' topics
+ * to `message()` and each button press to `press()`, and renders when they
+ * say what is shown changed; the view (`devices.tsx`) draws `items()`.
+ *
+ * Home Assistant owns every Device's state. A Confirmed state (`on`/`off`, in
+ * any case) arrives retained on `controlpanel/statechange/<device>`, an End
+ * time (ISO-8601; empty clears it) on `controlpanel/end_time/<device>`.
+ *
+ * The engine heater's button publishes a Request that toggles its Confirmed
+ * state (none yet counts as off) and starts a Pending: the display and LED
+ * show the requested state at once, the LED blinks. A matching Confirmed state
+ * within 15 s ends the Pending (LED steady, no extra render); otherwise LED and
+ * display revert to the last Confirmed state and a "no answer" mark shows
+ * until the next Confirmed state arrives. An Auto-off is simply a Confirmed
+ * state `off` that no Request asked for.
  */
-import { createState } from "@tjoskar/eink";
-import {
-  type Device,
-  type DeviceCell,
-  confirm,
-  endTimeAppeared,
-  shownChanged,
-  withEndTime,
-} from "./device.ts";
+import { formatTime } from "../../format.ts";
 
 const STATECHANGE_PREFIX = "controlpanel/statechange/";
 const END_TIME_PREFIX = "controlpanel/end_time/";
 
-/** Every Device's on/off state, published retained by Home Assistant. */
-export const STATECHANGE_TOPICS = `${STATECHANGE_PREFIX}#`;
 /**
- * End times, published retained by Home Assistant as an ISO-8601 time;
- * an empty payload clears one when its Device turns off.
+ * The topics to subscribe to for the Devices: their Confirmed states and End
+ * times. The engine heater's Request topic lies under the first, so the
+ * Dashboard's own Requests come back to it; no Device has that topic, so
+ * `message()` ignores them.
  */
-export const END_TIME_TOPICS = `${END_TIME_PREFIX}#`;
-/** Confirmed state of the engine heater. */
-export const ENGINE_HEATER_TOPIC = `${STATECHANGE_PREFIX}engine_heater`;
-/** Requests to switch the engine heater on or off. */
-export const ENGINE_HEATER_REQUEST_TOPIC = `${STATECHANGE_PREFIX}request/engine_heater`;
+export const DEVICE_TOPICS = [`${STATECHANGE_PREFIX}#`, `${END_TIME_PREFIX}#`];
 
-/** The Devices in the order they are shown, keyed by their statechange topic. */
-const initialDevices = new Map<string, Device>([
-  [
-    `${STATECHANGE_PREFIX}washing_machine`,
-    { label: "Washing Machine", icon: "local_laundry_service", confirmed: false },
-  ],
-  [`${STATECHANGE_PREFIX}dryer`, { label: "Dryer", icon: "laundry", confirmed: false }],
-  [`${STATECHANGE_PREFIX}dishwasher`, { label: "Dishwasher", icon: "flatware", confirmed: false }],
-  [`${STATECHANGE_PREFIX}printer`, { label: "3D Printer", icon: "view_in_ar", confirmed: false }],
-  [ENGINE_HEATER_TOPIC, { label: "Engine Heater", icon: "directions_car", confirmed: false }],
-  [
-    `${STATECHANGE_PREFIX}bike_charger`,
-    { label: "Bike Charger", icon: "electric_bike", confirmed: false },
-  ],
-]);
+const ENGINE_HEATER = "engine_heater";
+const ENGINE_HEATER_REQUEST_TOPIC = `${STATECHANGE_PREFIX}request/${ENGINE_HEATER}`;
 
-export const devicesState = createState<ReadonlyMap<string, Device>>(initialDevices);
+/** How long a Request stays Pending without an answer before it reverts. */
+const PENDING_TIMEOUT_MS = 15_000;
 
-function store(topic: string, device: Device): void {
-  devicesState.set(new Map(devicesState.get()).set(topic, device));
+/** The Devices in the order they are shown; `name` is the last part of their topics. */
+const DEVICES = [
+  { name: "washing_machine", label: "Washing Machine", icon: "local_laundry_service" },
+  { name: "dryer", label: "Dryer", icon: "laundry" },
+  { name: "dishwasher", label: "Dishwasher", icon: "flatware" },
+  { name: "printer", label: "3D Printer", icon: "view_in_ar" },
+  { name: ENGINE_HEATER, label: "Engine Heater", icon: "directions_car" },
+  { name: "bike_charger", label: "Bike Charger", icon: "electric_bike" },
+];
+
+/** Each topic a Device listens to, and what arrives on it. */
+const ROUTES = new Map<string, { name: string; kind: "confirmed" | "endTime" }>(
+  DEVICES.flatMap(({ name }) => [
+    [`${STATECHANGE_PREFIX}${name}`, { name, kind: "confirmed" }],
+    [`${END_TIME_PREFIX}${name}`, { name, kind: "endTime" }],
+  ]),
+);
+
+/** LED output: steady on/off, or blinking while a Request is Pending. */
+export type LedState = boolean | "blink";
+
+/** One Device as the Device column draws it. */
+export interface DeviceItem {
+  label: string;
+  icon: string;
+  /** The requested state while Pending, else the Confirmed state. */
+  on: boolean;
+  /** A Request got no answer; shown until the next Confirmed state or Request. */
+  noAnswer: boolean;
+  /** The End time as `HH:MM` local time; only while the Device is shown as on. */
+  endTime?: string;
 }
 
-/** The stored Device for a known statechange topic. */
-export function deviceCell(topic: string): DeviceCell {
-  if (!devicesState.get().has(topic)) throw new Error(`Unknown Device: ${topic}`);
-  return {
-    get: () => devicesState.get().get(topic)!,
-    set: (device) => store(topic, device),
+interface Device {
+  label: string;
+  icon: string;
+  /** The Confirmed state; off until Home Assistant reports one. */
+  confirmed: boolean;
+  noAnswer: boolean;
+  /** Kept while the Device is off too, since retained messages arrive in any order. */
+  endTime?: Date;
+}
+
+export type Devices = ReturnType<typeof createDevices>;
+
+export function createDevices(deps: {
+  /** Publish a Request (`on`/`off`) to Home Assistant. */
+  publish: (topic: string, payload: "on" | "off") => void;
+  /** Set the engine heater's LED. */
+  setLed: (state: LedState) => void;
+  /** Render now: a Request's Pending or its revert is shown without delay. */
+  render: () => void;
+}) {
+  const devices = new Map<string, Device>(
+    DEVICES.map(({ name, label, icon }) => [
+      name,
+      { label, icon, confirmed: false, noAnswer: false },
+    ]),
+  );
+  /** The engine heater's Request while it is Pending: the requested state and its revert. */
+  let pending: { on: boolean; timer: ReturnType<typeof setTimeout> } | undefined;
+  // Unknown until the first command, so that one is always sent.
+  let led: LedState | null = null;
+  let disposed = false;
+
+  const get = (name: string): Device => devices.get(name)!;
+  const update = (name: string, change: Partial<Device>): void => {
+    devices.set(name, { ...get(name), ...change });
   };
-}
 
-/**
- * Store a Device's Confirmed state. Returns true (render) when what is shown
- * changed. The Dashboard hands the engine heater's Confirmed state to
- * `engine-heater.ts` instead, which applies the same `confirm`.
- */
-export function setConfirmedState(topic: string, on: boolean): boolean {
-  const device = devicesState.get().get(topic);
-  if (!device) return false;
-  const next = confirm(device, on);
-  store(topic, next);
-  if (device.confirmed !== on) console.log(`${device.label}: ${on ? "ON" : "OFF"}`);
-  return shownChanged(device, next);
-}
+  function item(name: string): DeviceItem {
+    const device = get(name);
+    const on = name === ENGINE_HEATER && pending ? pending.on : device.confirmed;
+    return {
+      label: device.label,
+      icon: device.icon,
+      on,
+      noAnswer: device.noAnswer,
+      endTime: on && device.endTime ? formatTime(device.endTime) : undefined,
+    };
+  }
 
-/**
- * A topic under `controlpanel/statechange/`. The engine heater's Request
- * topic lies there too, so callers must tell it apart.
- */
-export function isStatechangeTopic(topic: string): boolean {
-  return topic.startsWith(STATECHANGE_PREFIX);
-}
+  function setLed(state: LedState): void {
+    if (state === led) return;
+    led = state;
+    deps.setLed(state);
+  }
 
-export function isEndTimeTopic(topic: string): boolean {
-  return topic.startsWith(END_TIME_PREFIX);
-}
+  /**
+   * A Confirmed state arrived. It clears the no-answer mark and ends a Pending
+   * it answers; one that does not answer the Request (say a redelivered
+   * retained state) leaves the Pending running. A Device that turns off has
+   * finished, so its End time goes, so it does not show at its next run even
+   * if Home Assistant's empty End time is lost. Renders when the shown state
+   * or the no-answer mark changed.
+   */
+  function confirmed(name: string, payload: string): boolean {
+    const value = payload.toLowerCase();
+    if (value !== "on" && value !== "off") return false;
+    const on = value === "on";
 
-/**
- * Store a Device's End time. An empty or unreadable payload clears it.
- *
- * Returns true (render) only when a running Device gets an End time while
- * none is shown, so the time appears even if it arrives after the Device's
- * own render. A changed End time waits for the next render: a finishing
- * estimate may be updated often, and each update must not refresh the panel.
- * So a changed or cleared End time can stay on the panel until the next
- * scheduled render (hourly, none between 00:00 and 05:00).
- *
- * An End time for a Device that is off is kept, since retained messages
- * arrive in any order at connect. If Home Assistant's empty payload is lost
- * and the Dashboard restarts, a stale End time therefore shows at the
- * Device's next run until Home Assistant publishes a new one.
- */
-export function setEndTime(topic: string, payload: string): boolean {
-  const deviceTopic = STATECHANGE_PREFIX + topic.slice(END_TIME_PREFIX.length);
-  const device = devicesState.get().get(deviceTopic);
-  if (!device) return false;
+    const device = get(name);
+    const before = item(name);
+    if (device.confirmed !== on) console.log(`${device.label}: ${on ? "ON" : "OFF"}`);
+    update(name, { confirmed: on, noAnswer: false, endTime: on ? device.endTime : undefined });
+    if (name === ENGINE_HEATER) {
+      if (pending?.on === on) {
+        clearTimeout(pending.timer);
+        pending = undefined;
+      }
+      if (!pending) setLed(on);
+    }
+    const after = item(name);
+    return before.on !== after.on || before.noAnswer !== after.noAnswer;
+  }
 
-  const time = new Date(payload);
-  const endTime = payload === "" || Number.isNaN(time.getTime()) ? undefined : time;
-  const next = withEndTime(device, endTime);
-  store(deviceTopic, next);
-  return endTimeAppeared(device, next);
+  /**
+   * An End time arrived; an empty or unreadable one clears it.
+   *
+   * Renders only when an End time appears where none was shown (the Device
+   * is shown as on), so the time appears even if it arrives after the
+   * Device's own render. A changed End time waits for the next render: a
+   * finishing estimate may be updated often, and each update must not
+   * refresh the panel. So a changed or cleared End time can stay on the panel
+   * until the next scheduled render (hourly, none between 00:00 and 05:00).
+   *
+   * An End time for a Device that is off is kept. If Home Assistant's empty
+   * payload is lost and the Dashboard restarts, a stale End time therefore
+   * shows at the Device's next run until Home Assistant publishes a new one.
+   */
+  function endTime(name: string, payload: string): boolean {
+    const time = new Date(payload);
+    const before = item(name);
+    update(name, { endTime: Number.isNaN(time.getTime()) ? undefined : time });
+    return before.endTime === undefined && item(name).endTime !== undefined;
+  }
+
+  /** The Request got no answer: back to the Confirmed state, with the no-answer mark. */
+  function revert(): void {
+    pending = undefined;
+    update(ENGINE_HEATER, { noAnswer: true });
+    setLed(get(ENGINE_HEATER).confirmed);
+    deps.render();
+  }
+
+  return {
+    /**
+     * Store an MQTT message (payload trimmed). Returns true if what is shown
+     * changed; the caller schedules that render. Topics that are not a
+     * Device's, payloads that are not a state, and messages after disposing
+     * are ignored.
+     */
+    message(topic: string, payload: string): boolean {
+      const route = ROUTES.get(topic);
+      if (!route || disposed) return false;
+      return route.kind === "confirmed"
+        ? confirmed(route.name, payload)
+        : endTime(route.name, payload);
+    },
+
+    /**
+     * The engine heater's button: publish a Request, show it at once and
+     * render. Ignored while a Request is Pending, or after disposing.
+     */
+    press(): void {
+      if (pending || disposed) return;
+      const on = !get(ENGINE_HEATER).confirmed;
+      console.log(`Button: Engine Heater Request → ${on ? "ON" : "OFF"}`);
+      deps.publish(ENGINE_HEATER_REQUEST_TOPIC, on ? "on" : "off");
+      setLed("blink");
+      update(ENGINE_HEATER, { noAnswer: false });
+      pending = { on, timer: setTimeout(revert, PENDING_TIMEOUT_MS) };
+      deps.render();
+    },
+
+    /** The Device column's content, in order. */
+    items(): DeviceItem[] {
+      return DEVICES.map(({ name }) => item(name));
+    },
+
+    [Symbol.dispose](): void {
+      disposed = true;
+      clearTimeout(pending?.timer);
+    },
+  };
 }

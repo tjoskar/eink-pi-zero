@@ -6,13 +6,12 @@
  * its icon.
  */
 import { Icon } from "@tjoskar/eink";
-import { type DeviceItem, deviceItems } from "./device.ts";
-import { devicesState } from "./devices-data.ts";
+import type { DeviceItem, Devices } from "./devices-data.ts";
 
-export function DeviceColumn() {
+export function DeviceColumn({ devices }: { devices: Devices }) {
   return (
     <view direction="column" gap={8}>
-      {deviceItems(devicesState.get().values()).map((item) => (
+      {devices.items().map((item) => (
         <DeviceView item={item} />
       ))}
     </view>

@@ -10,7 +10,7 @@ import { MOCK_SMHI_WARNINGS, warningsOverTheHouse } from "./__fixtures__/smhi-wa
 import { assertSnapshot } from "../test/snapshot-utils.ts";
 import { overrideConfig } from "./config.ts";
 import { App } from "./app.tsx";
-import { setConfirmedState, setEndTime } from "./components/devices/devices-data.ts";
+import { type Devices, createDevices } from "./components/devices/devices-data.ts";
 import {
   ATTIC_TOPICS,
   FOOD_CELLAR_TOPICS,
@@ -64,23 +64,26 @@ afterAll(() => {
   vi.useRealTimers();
 });
 
-/** The Dashboard as `hardware.show(<App />)` builds it: 800x480 in gray4. */
+let devices: Devices;
+
+/** The Dashboard as `hardware.show(<App devices={devices} />)` builds it: 800x480 in gray4. */
 async function renderApp(): Promise<Canvas> {
   const canvas = new Canvas(800, 480, { mode: "gray4" });
-  await render(<App />, canvas);
+  await render(<App devices={devices} />, canvas);
   return canvas;
 }
 
 /** Every Device on, every End time slot in use and every Reading set: the fullest layout. */
 function setFullState(): void {
   readingsState.set(new Map());
+  devices = createDevices({ publish() {}, setLed() {}, render() {} });
   // Every End time slot in use: the column at its tallest.
   for (const device of ["washing_machine", "dryer", "dishwasher", "printer", "engine_heater"]) {
-    setConfirmedState(`controlpanel/statechange/${device}`, true);
+    devices.message(`controlpanel/statechange/${device}`, "on");
   }
-  setEndTime("controlpanel/end_time/dryer", "2026-03-07T14:50:00Z");
-  setEndTime("controlpanel/end_time/dishwasher", "2026-03-07T15:05:00Z");
-  setEndTime("controlpanel/end_time/printer", "2026-03-07T17:20:00Z");
+  devices.message("controlpanel/end_time/dryer", "2026-03-07T14:50:00Z");
+  devices.message("controlpanel/end_time/dishwasher", "2026-03-07T15:05:00Z");
+  devices.message("controlpanel/end_time/printer", "2026-03-07T17:20:00Z");
 
   setReading(OUTDOOR_TEMPERATURE_TOPIC, "4.2");
   const readings: [string, string][] = [
