@@ -1,9 +1,6 @@
 import mqtt from "mqtt";
 import { config } from "./config.ts";
 
-/** Debounce delay in ms to batch rapid MQTT messages before rendering */
-const RENDER_DEBOUNCE_MS = 3000;
-
 /**
  * Liveness of the Dashboard, retained: `online` on connect, `offline` on a
  * clean shutdown or, via the last will, when the connection is lost. Home
@@ -21,9 +18,8 @@ const RETAINED_SETTLE_MS = 500;
 export function connectMqtt(opts: {
   /** Topics (or wildcards) to subscribe to. */
   topics: string[];
-  /** Handle a message (payload trimmed); return true if it should trigger a render. */
-  onMessage: (topic: string, payload: string) => boolean;
-  onUpdate: () => void;
+  /** Handle a message (payload trimmed). */
+  onMessage: (topic: string, payload: string) => void;
   /** The broker connection was made (true) or lost (false); false first, before connecting. */
   onConnectionChange: (connected: boolean) => void;
 }): {
@@ -38,7 +34,6 @@ export function connectMqtt(opts: {
   const url = `mqtt://${config.mqttHost}:${config.mqttPort}`;
   console.log(`Connecting to MQTT broker at ${url}...`);
 
-  let renderTimer: ReturnType<typeof setTimeout> | undefined;
   const { promise: ready, resolve: resolveReady } = Promise.withResolvers<void>();
   opts.onConnectionChange(false);
 
@@ -62,10 +57,7 @@ export function connectMqtt(opts: {
   });
 
   client.on("message", (topic: string, payload: Buffer) => {
-    if (opts.onMessage(topic, payload.toString().trim())) {
-      clearTimeout(renderTimer);
-      renderTimer = setTimeout(opts.onUpdate, RENDER_DEBOUNCE_MS);
-    }
+    opts.onMessage(topic, payload.toString().trim());
   });
 
   client.on("error", (err) => {
@@ -91,7 +83,6 @@ export function connectMqtt(opts: {
       client.publish(topic, payload);
     },
     async [Symbol.asyncDispose]() {
-      clearTimeout(renderTimer);
       console.log("Disconnecting MQTT...");
       // A clean disconnect does not fire the last will, so say it ourselves.
       // QoS 0: written before the DISCONNECT, and `endAsync` never waits for
