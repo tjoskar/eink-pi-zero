@@ -6,11 +6,9 @@
  * levels, with the image dithered to them as it is drawn.
  */
 import { App } from "./app.tsx";
-import { Canvas, render, registerFont, initHardware, fontPath } from "@tjoskar/eink";
+import { Canvas, render, initHardware } from "@tjoskar/eink";
 
 async function main(): Promise<void> {
-  registerFont(fontPath("noto-sans-regular.ttf"), "Noto Sans");
-
   console.log("Render Fancy Hello World");
   const canvas = await renderApp();
 

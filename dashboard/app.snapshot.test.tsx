@@ -1,12 +1,5 @@
 import { afterAll, beforeAll, beforeEach, test, vi } from "vitest";
-import {
-  registerFont,
-  registerIconFont,
-  setRequest,
-  setCacheStore,
-  memoryCacheStore,
-  fontPath,
-} from "@tjoskar/eink";
+import { setRequest, setCacheStore, memoryCacheStore } from "@tjoskar/eink";
 import type { RequestFn } from "@tjoskar/eink";
 import {
   MOCK_SMHI_RESPONSE,
@@ -63,9 +56,6 @@ beforeAll(() => {
     weatherLat: "59.3293",
     weatherLon: "18.0686",
   });
-  registerFont(fontPath("noto-sans-regular.ttf"), "Noto Sans");
-  registerIconFont();
-
   restoreRequest = setRequest(mockFetch);
 });
 

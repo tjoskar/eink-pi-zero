@@ -22,11 +22,8 @@ import { READING_TOPICS, setReading } from "./readings.ts";
 import { HA_STATUS_TOPIC, brokerConnected, brokerLost, setHaStatus } from "./offline.ts";
 import { parseMessage } from "./messages.ts";
 import { createRenderScheduler } from "./render-scheduler.ts";
-import { registerFont, registerIconFont, initHardware, fontPath } from "@tjoskar/eink";
+import { initHardware } from "@tjoskar/eink";
 import { once } from "node:events";
-
-registerFont(fontPath("noto-sans-regular.ttf"), "Noto Sans");
-registerIconFont();
 
 const ENGINE_HEATER_BUTTON_PIN = 21;
 const ENGINE_HEATER_LED_PIN = 13;

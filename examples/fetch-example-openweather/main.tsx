@@ -19,12 +19,9 @@
  */
 
 import { renderApp } from "./app.tsx";
-import { registerFont, registerIconFont, initHardware, fontPath } from "@tjoskar/eink";
+import { initHardware } from "@tjoskar/eink";
 
 async function main(): Promise<void> {
-  registerFont(fontPath("noto-sans-regular.ttf"), "Noto Sans");
-  registerIconFont();
-
   console.log("Fetching weather data and rendering...");
   const canvas = await renderApp();
 

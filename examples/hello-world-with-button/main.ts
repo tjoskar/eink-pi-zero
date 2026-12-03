@@ -7,7 +7,7 @@
  * - LED control: each press toggles the LED
  */
 import { renderApp } from "./app.tsx";
-import { initHardware, registerFont, fontPath, IS_MOCK, type Hardware } from "@tjoskar/eink";
+import { initHardware, IS_MOCK, type Hardware } from "@tjoskar/eink";
 import { once } from "node:events";
 
 /** GPIO pin for the button */
@@ -54,9 +54,6 @@ function handleButtonPress(hardware: Hardware): void {
  * Main entry point.
  */
 async function main(): Promise<void> {
-  // Register fonts before rendering - required for Pi Zero which has no system fonts
-  registerFont(fontPath("noto-sans-regular.ttf"), "Noto Sans");
-
   // Take the panel, button and LED
   await using hardware = await initHardware();
 

@@ -2,7 +2,7 @@
  * Device configuration for MQTT device status display.
  *
  * Each device maps to an MQTT topic that publishes "on"/"off" payloads.
- * Icon names reference Material Icons registered via registerIconFont().
+ * Icon names are Material Icons names (see the Framework's `Icon`).
  */
 
 export interface DeviceConfig {

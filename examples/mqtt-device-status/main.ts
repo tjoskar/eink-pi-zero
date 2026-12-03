@@ -19,13 +19,7 @@
 import mqtt from "mqtt";
 import { renderApp } from "./app.tsx";
 import { DEVICES_CONFIG } from "./devices.ts";
-import {
-  initHardware,
-  registerFont,
-  registerIconFont,
-  fontPath,
-  type Hardware,
-} from "@tjoskar/eink";
+import { initHardware, type Hardware } from "@tjoskar/eink";
 import { once } from "node:events";
 
 const MQTT_HOST = process.env.MQTT_HOST ?? "localhost";
@@ -122,10 +116,6 @@ function connectMqtt(hardware: Hardware): mqtt.MqttClient {
 }
 
 async function main(): Promise<void> {
-  // Register fonts before any rendering
-  registerFont(fontPath("noto-sans-regular.ttf"), "Noto Sans");
-  registerIconFont();
-
   await using hardware = await initHardware();
 
   // The first render happens once subscribed (see connectMqtt), so the

@@ -7,6 +7,7 @@ All notable changes to `@tjoskar/eink` are documented here. The format is based 
 ### Added
 
 - `Canvas.ctx`: the standard Canvas 2D context, for drawing directly on a canvas. On a `gray4` canvas, draw images with `Canvas.drawImage()`, which dithers them; `ctx.drawImage()` does not.
+- The fonts that ship with the Framework register themselves: Noto Sans (the default font) before the first `render()`, Material Icons the first time an `<Icon>` is used. Apps and snapshot tests no longer need `registerFont(fontPath("noto-sans-regular.ttf"), "Noto Sans")` or `registerIconFont()`; a font the app registers under either family is kept.
 - `setCacheStore()` and `memoryCacheStore()`: tests can keep every `createCache()` cache in memory, like `setRequest()` does for requests, instead of writing to `.cache/`. `setCacheStore()` returns a function that puts the previous store back.
 
 ### Fixed
