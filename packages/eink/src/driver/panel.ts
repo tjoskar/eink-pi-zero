@@ -4,15 +4,16 @@
  */
 import { assertExpectedChip, LineRequest } from "./gpio.ts";
 import { assertAppPin, Epd } from "./epd.ts";
-import { toGray4Planes, toMonoPlanes } from "./image.ts";
+import { type Rgba, toGray4Planes, toMonoPlanes } from "./image.ts";
 
 /**
- * One full refresh, as `hardware.ts` decided it: the init to run and, for a
- * mono frame, whether to Clear first (a white refresh in the same wake).
+ * One full refresh, as `hardware.ts` decided it: the frame's pixels (RGBA),
+ * the init to run and, for a mono frame, whether to Clear first (a white
+ * refresh in the same wake).
  */
 export type Frame =
-  | { png: Uint8Array; init: "gray4"; clearFirst?: never }
-  | { png: Uint8Array; init: "normal" | "fast"; clearFirst?: boolean };
+  | { rgba: Rgba; init: "gray4"; clearFirst?: never }
+  | { rgba: Rgba; init: "normal" | "fast"; clearFirst?: boolean };
 
 const LED_BLINK_MS = 500;
 const BUTTON_POLL_MS = 20;
@@ -42,7 +43,7 @@ export class Panel {
    */
   async render(frame: Frame, signal: AbortSignal): Promise<void> {
     // Convert before powering on, so a bad image never wakes the panel.
-    const planes = frame.init === "gray4" ? toGray4Planes(frame.png) : toMonoPlanes(frame.png);
+    const planes = frame.init === "gray4" ? toGray4Planes(frame.rgba) : toMonoPlanes(frame.rgba);
     try {
       signal.throwIfAborted();
       await this.#epd.init(frame.init);
