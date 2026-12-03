@@ -13,7 +13,7 @@ import type {
   TextProps,
   ViewProps,
 } from "./runtime/types.ts";
-import { resolveColor, buildFontString, getTheme } from "./theme.ts";
+import { resolveColor, buildFontString, DEFAULT_FONT, DEFAULT_FONT_SIZE } from "./theme.ts";
 import { measureTextWidth, fitText } from "./canvas/measure-text.ts";
 import { drawLineChart } from "./components/line-chart.tsx";
 
@@ -79,17 +79,16 @@ function getTextContent(children: JSXChildren | undefined): string {
 }
 
 /**
- * The font, family and content of a <text>, with the theme's defaults filled
- * in. Layout and drawing both use it, so a text is measured with the same
- * font it is drawn with.
+ * The font, family and content of a <text>, with the defaults filled in.
+ * Layout and drawing both use it, so a text is measured with the same font
+ * it is drawn with.
  */
 function textStyle(props: TextProps) {
-  const theme = getTheme();
-  const size = props.size ?? theme.defaultFontSize;
+  const size = props.size ?? DEFAULT_FONT_SIZE;
   return {
     size,
     font: buildFontString(size, props.font, props.weight),
-    family: props.font ?? theme.defaultFont,
+    family: props.font ?? DEFAULT_FONT,
     text: getTextContent(props.children),
   };
 }

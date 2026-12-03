@@ -2,7 +2,6 @@ export { Fragment } from "./runtime/jsx-runtime.ts";
 export { render } from "./render.ts";
 export { Canvas, type CanvasOptions, type RenderMode } from "./canvas/napi-canvas.ts";
 export { registerFont, registerIconFont, fontPath } from "./canvas/register-font.ts";
-export { setTheme, EINK_BW_THEME } from "./theme.ts";
 export {
   renderToDisplay,
   clearDisplay,

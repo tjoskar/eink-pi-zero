@@ -48,14 +48,14 @@ export interface ViewProps extends BaseProps {
 export interface TextProps extends BaseProps {
   /**
    * Font size in pixels.
-   * Uses theme's defaultFontSize if not specified.
+   * 16 if not specified.
    * @example size={24}
    */
   size?: number;
 
   /**
    * Font family name.
-   * Uses theme's defaultFont if not specified.
+   * "Noto Sans" if not specified.
    * @example font="Roboto"
    */
   font?: string;
@@ -68,7 +68,7 @@ export interface TextProps extends BaseProps {
 
   /**
    * Text color.
-   * Uses theme colors for type safety, but also accepts any CSS color string.
+   * A palette name (black, darkGray, lightGray, white) or any CSS color string.
    * @example color="black" or color="#FF0000"
    */
   color?: Color;

@@ -101,7 +101,7 @@ await using _hardware = await initHardware();
 await renderToDisplay(canvas);
 ```
 
-Text uses the theme's default font and size (Noto Sans, 16px) unless it sets `font` or `size`. To change the defaults, call `setTheme` before rendering, e.g. `setTheme({ ...EINK_BW_THEME, defaultFontSize: 20 })`.
+Text is drawn in Noto Sans at 16px unless it sets `font` or `size`; set them on each `<text>` that needs another.
 
 Run it:
 

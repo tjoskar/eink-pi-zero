@@ -243,7 +243,7 @@ test("a root component returning null is an error naming the component", async (
   );
 });
 
-test("a text without size is as tall as the theme's default font, so the next text starts below it", async () => {
+test("a text without size is as tall as the default font, so the next text starts below it", async () => {
   const canvas = new Canvas(200, 60, { mode: "mono" });
   await render(
     <view direction="column" align="start">
