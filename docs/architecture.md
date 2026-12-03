@@ -72,7 +72,7 @@ eink-pi-zero/
 
 ## GPIO Configuration
 
-### Button and LED (set by each app, e.g. `dashboard/main.ts`)
+### Button and LED (set by each app, e.g. `dashboard/main.tsx`)
 
 | Function | GPIO Pin | Notes                                                |
 | -------- | -------- | ---------------------------------------------------- |

@@ -1,10 +1,11 @@
 /**
- * The Render scheduler: when the Dashboard builds a frame and hands it to the
- * panel. The first frame waits for the broker's retained messages; MQTT
- * changes are debounced, the engine heater's are not; builds never overlap;
- * the day's first frame starts with a Clear; the hourly refresh pauses at
- * night. It takes the build, the draw and the Clear as functions, so it knows
- * nothing about the Framework's hardware and tests run it on fakes.
+ * The Render scheduler: when the Dashboard shows a new frame. The first frame
+ * waits for the broker's retained messages; MQTT changes are debounced, the
+ * engine heater's are not; the day's first frame starts with a Clear; the
+ * hourly refresh pauses at night. Building and drawing the frame, one build at
+ * a time with the newest frame last, is the Framework's `hardware.show()`. It
+ * takes the show and the Clear as functions, so it knows nothing about the
+ * Framework's hardware and tests run it on fakes.
  */
 
 /** How long MQTT changes are batched before they render. */
@@ -32,12 +33,13 @@ const NIGHT_END_HOUR = 5;
  */
 export type RenderReason = "MQTT" | "engine heater";
 
-export function createRenderScheduler<Frame>(deps: {
-  /** Build a frame from the current state (fetches data, may take a while). */
-  build: () => Promise<Frame>;
-  /** Hand a frame to the panel; resolves once drawn. */
-  show: (frame: Frame) => Promise<void>;
-  /** Start a Clear; the panel draws it before any frame handed over after it. */
+export function createRenderScheduler(deps: {
+  /**
+   * Build a frame from the current state and draw it; resolves once drawn,
+   * rejects if it fails (the Framework has logged it).
+   */
+  show: () => Promise<void>;
+  /** Start a Clear; the panel draws it before any frame shown after it. */
   clear: () => Promise<void>;
 }) {
   // Until `start`, changes only update state, never render: the retained
@@ -50,49 +52,21 @@ export function createRenderScheduler<Frame>(deps: {
 
   /**
    * Start the Clear if it is due. The panel draws a waiting Clear before any
-   * frame, so the build need not wait for it. Marked done before it runs, so
+   * frame, so the frame need not wait for it. Marked done before it runs, so
    * a failing panel gets at most one try a day, and the frame after it is
-   * drawn either way.
+   * drawn either way. The Framework logs a failed Clear.
    */
   function clearIfDue(now = new Date()): void {
     if (!clearDue(now, lastClear)) return;
     lastClear = now;
-    deps.clear().then(
-      () => console.log("Panel cleared (mono)"),
-      (error) => console.error("Clear failed", error instanceof Error ? error : undefined),
-    );
+    deps.clear().catch(() => {});
   }
-
-  /** Hand a frame over; resolves once drawn. Never rejects. */
-  function showFrame(frame: Frame): Promise<void> {
-    return deps.show(frame).then(
-      () => console.log("Display updated"),
-      (error) => console.error("Failed to draw frame", error instanceof Error ? error : undefined),
-    );
-  }
-
-  /**
-   * Builds run one at a time; a render wanted during a build builds once more
-   * after it. The Framework already draws only the latest frame handed to it,
-   * but two overlapping builds could finish out of order: a frame built from
-   * older state would be handed over last and replace the newer one (say the
-   * Pending after a button press). One build at a time, the frame handed over
-   * last is always the newest. A build does not wait for the draw, so a render
-   * wanted during a draw builds at once and its frame replaces any frame still
-   * waiting.
-   */
-  const renderLatest = coalesce(async () => {
-    try {
-      clearIfDue();
-      void showFrame(await deps.build());
-    } catch (error) {
-      console.error("Failed to build frame", error instanceof Error ? error : undefined);
-    }
-  });
 
   function render(reason: string): void {
     console.log(`Render requested: ${reason}`);
-    renderLatest();
+    clearIfDue();
+    // The Framework logs a frame that fails to build or draw.
+    deps.show().catch(() => {});
   }
 
   function stop(): void {
@@ -139,15 +113,15 @@ export function createRenderScheduler<Frame>(deps: {
 
     /**
      * Render a single frame without `start` (`RENDER_ONCE`): the Clear, then
-     * the frame, resolved once drawn. Unlike scheduled renders, a failing
-     * build rejects, so the process can exit with an error.
+     * the frame, resolved once drawn. Unlike scheduled renders, a frame that
+     * fails to build or draw rejects, so the process can exit with an error.
      */
     async once(): Promise<void> {
       clearIfDue();
-      await showFrame(await deps.build());
+      await deps.show();
     },
 
-    /** No more renders are started; a build in progress still hands its frame over. */
+    /** No more renders are started; a frame being built is still drawn. */
     stop,
     [Symbol.dispose]: stop,
   };
@@ -166,32 +140,4 @@ function isNight(now: Date): boolean {
 function clearDue(now: Date, lastClear: Date | null): boolean {
   if (!lastClear) return true;
   return !isNight(now) && now.toDateString() !== lastClear.toDateString();
-}
-
-/**
- * Returns a function that runs `task` now or, if a run is in progress, once
- * more after it ends: any number of calls during a run coalesce into one
- * rerun, so runs never overlap and the last one starts after the last call.
- * `task` must handle its own errors; it must not reject.
- */
-function coalesce(task: () => Promise<void>): () => void {
-  let running = false;
-  let again = false;
-
-  async function run(): Promise<void> {
-    running = true;
-    try {
-      do {
-        again = false;
-        await task();
-      } while (again);
-    } finally {
-      running = false;
-    }
-  }
-
-  return () => {
-    if (running) again = true;
-    else void run();
-  };
 }

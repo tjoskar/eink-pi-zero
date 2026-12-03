@@ -10,7 +10,6 @@
  * the climate block reads Readings received over MQTT.
  */
 
-import { Canvas, render } from "@tjoskar/eink";
 import { DeviceColumn } from "./components/devices/devices.tsx";
 import { WeatherSection } from "./components/weather/weather.tsx";
 import { WeatherWarningSection } from "./components/weather-warning/weather-warning.tsx";
@@ -19,7 +18,7 @@ import { ClimateSection } from "./components/climate/climate.tsx";
 import { GarbageSection } from "./components/garbage/garbage.tsx";
 import { LastUpdate } from "./components/last-update.tsx";
 
-function App() {
+export function App() {
   return (
     <view width={800} height={480} padding={16} direction="row" background="white">
       {/* Left column — device status icons */}
@@ -45,13 +44,4 @@ function App() {
       </view>
     </view>
   );
-}
-
-/**
- * Render the full dashboard to a canvas.
- */
-export async function renderApp(): Promise<Canvas> {
-  const canvas = new Canvas(800, 480, { mode: "gray4" });
-  await render(<App />, canvas);
-  return canvas;
 }

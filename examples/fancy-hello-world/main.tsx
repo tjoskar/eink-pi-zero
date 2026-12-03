@@ -5,23 +5,8 @@
  * and text on the e-ink display, in the `gray4` render mode: four gray
  * levels, with the image dithered to them as it is drawn.
  */
+import { initHardware } from "@tjoskar/eink";
 import { App } from "./app.tsx";
-import { Canvas, render, initHardware } from "@tjoskar/eink";
 
-async function main(): Promise<void> {
-  console.log("Render Fancy Hello World");
-  const canvas = await renderApp();
-
-  console.log("Render to display");
-  await using hardware = await initHardware();
-  await hardware.render(canvas);
-}
-
-async function renderApp(): Promise<Canvas> {
-  const canvas = new Canvas(800, 480, { mode: "gray4" });
-  const element = <App />;
-  await render(element, canvas);
-  return canvas;
-}
-
-await main();
+await using hardware = await initHardware({ mode: "gray4" });
+await hardware.show(<App />);

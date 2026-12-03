@@ -6,37 +6,25 @@ const SECOND = 1_000;
 const HOUR = 3_600_000;
 
 /**
- * A fake panel. `events` records what reached it, in order: `clear` and
- * `show <frame>`. A frame is the number of its build. Builds and draws end at
- * once unless `holdBuilds`/`holdDraws`; held ones end with `endBuild()`.
+ * A fake Framework. `events` records what reached it, in order: `clear` and
+ * `show <frame>`, a frame being the number of its show. Building, drawing and
+ * their order are the Framework's (`hardware.show()`), tested there.
  */
 function setup() {
   const events: string[] = [];
-  let builds = 0;
-  const heldBuilds: (() => void)[] = [];
+  let shows = 0;
   const panel = {
     events,
-    get builds() {
-      return builds;
+    get shows() {
+      return shows;
     },
-    holdBuilds: false,
-    holdDraws: false,
-    failBuild: false,
     failShow: false,
     failClear: false,
-    endBuild: () => heldBuilds.shift()?.(),
   };
-  const renders = createRenderScheduler<number>({
-    async build() {
-      const frame = ++builds;
-      if (panel.holdBuilds) await new Promise<void>((resolve) => heldBuilds.push(resolve));
-      if (panel.failBuild) throw new Error("build failed");
-      return frame;
-    },
-    show(frame) {
-      events.push(`show ${frame}`);
-      if (panel.failShow) return Promise.reject(new Error("draw failed"));
-      return panel.holdDraws ? new Promise(() => {}) : Promise.resolve();
+  const renders = createRenderScheduler({
+    show() {
+      events.push(`show ${++shows}`);
+      return panel.failShow ? Promise.reject(new Error("show failed")) : Promise.resolve();
     },
     clear() {
       events.push("clear");
@@ -46,7 +34,7 @@ function setup() {
   return { panel, renders };
 }
 
-/** Let pending promises (builds, draws) settle without moving the clock. */
+/** Let pending promises settle without moving the clock. */
 const settle = () => vi.advanceTimersByTimeAsync(0);
 
 /** Start with the broker's retained messages already in. */
@@ -84,7 +72,7 @@ test("changes before start render nothing; start renders once when the broker is
   expect(panel.events).toEqual(["clear", "show 1"]);
 
   await vi.advanceTimersByTimeAsync(10 * SECOND);
-  expect(panel.builds).toBe(1); // the retained messages are in that frame
+  expect(panel.shows).toBe(1); // the retained messages are in that frame
 });
 
 test("start renders after 5 s without the broker", async () => {
@@ -93,7 +81,7 @@ test("start renders after 5 s without the broker", async () => {
 
   const starting = renders.start(new Promise(() => {}));
   await vi.advanceTimersByTimeAsync(4_999);
-  expect(panel.builds).toBe(0);
+  expect(panel.shows).toBe(0);
 
   await vi.advanceTimersByTimeAsync(1);
   await starting;
@@ -125,40 +113,6 @@ test("the engine heater renders at once, and a waiting MQTT change still renders
   expect(panel.events).toEqual(["show 2"]);
 
   await vi.advanceTimersByTimeAsync(3 * SECOND);
-  expect(panel.events).toEqual(["show 2", "show 3"]);
-});
-
-// Coalescing
-
-test("renders wanted during a build build once more after it; frames go over in order", async () => {
-  const { panel, renders } = await started();
-  panel.holdBuilds = true;
-
-  renders.want("engine heater");
-  renders.want("engine heater");
-  renders.want("engine heater");
-  await settle();
-  expect(panel.builds).toBe(2); // never overlapping
-
-  panel.endBuild();
-  await settle();
-  expect(panel.builds).toBe(3);
-
-  panel.endBuild();
-  await settle();
-  expect(panel.builds).toBe(3); // nothing wanted during the rerun
-  expect(panel.events).toEqual(["show 2", "show 3"]);
-});
-
-test("a build does not wait for the draw", async () => {
-  const { panel, renders } = await started();
-  panel.holdDraws = true;
-
-  renders.want("engine heater");
-  await settle();
-  renders.want("engine heater");
-  await settle();
-
   expect(panel.events).toEqual(["show 2", "show 3"]);
 });
 
@@ -203,8 +157,7 @@ test("started at night, the morning does not clear again the same day", async ()
   expect(panel.events).toEqual(["show 2", "clear", "show 3"]);
 });
 
-test("a failed Clear is logged, not retried that day, and the frame still shows", async () => {
-  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+test("a failed Clear is not retried that day, and the frame still shows", async () => {
   const { panel, renders } = await started(at(29, 14));
   panel.failClear = true;
 
@@ -215,7 +168,6 @@ test("a failed Clear is logged, not retried that day, and the frame still shows"
   await settle();
 
   expect(panel.events).toEqual(["clear", "show 2", "show 3"]);
-  expect(error).toHaveBeenCalledWith("Clear failed", expect.any(Error));
 });
 
 // The hourly refresh and the night pause
@@ -225,13 +177,13 @@ test("the hourly refresh renders every hour, except at night", async () => {
 
   await vi.advanceTimersByTimeAsync(HOUR); // 22:30
   await vi.advanceTimersByTimeAsync(HOUR); // 23:30
-  expect(panel.builds).toBe(3);
+  expect(panel.shows).toBe(3);
 
   await vi.advanceTimersByTimeAsync(5 * HOUR); // 00:30 … 04:30
-  expect(panel.builds).toBe(3);
+  expect(panel.shows).toBe(3);
 
   await vi.advanceTimersByTimeAsync(HOUR); // 05:30, the day's Clear
-  expect(panel.builds).toBe(4);
+  expect(panel.shows).toBe(4);
   expect(panel.events.slice(-2)).toEqual(["clear", "show 4"]);
 });
 
@@ -247,31 +199,17 @@ test("MQTT and the engine heater still render at night", async () => {
 
 // Errors
 
-test("a failed build is logged, not thrown, and the next render builds again", async () => {
-  const error = vi.spyOn(console, "error").mockImplementation(() => {});
-  const { panel, renders } = await started();
-
-  panel.failBuild = true;
-  renders.want("engine heater");
-  await settle();
-  expect(error).toHaveBeenCalledWith("Failed to build frame", expect.any(Error));
-
-  panel.failBuild = false;
-  renders.want("engine heater");
-  await settle();
-  expect(panel.events).toEqual(["show 3"]);
-});
-
-test("a failed draw is logged, not thrown", async () => {
-  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+test("a failed frame is not thrown (the Framework logs it), and the next render shows again", async () => {
   const { panel, renders } = await started();
 
   panel.failShow = true;
   renders.want("engine heater");
   await settle();
 
-  expect(panel.events).toEqual(["show 2"]);
-  expect(error).toHaveBeenCalledWith("Failed to draw frame", expect.any(Error));
+  panel.failShow = false;
+  renders.want("engine heater");
+  await settle();
+  expect(panel.events).toEqual(["show 2", "show 3"]);
 });
 
 // Stop and render-once
@@ -284,7 +222,7 @@ test("after stop nothing renders: no waiting MQTT change, no hourly refresh, no 
   renders.want("engine heater");
   await vi.advanceTimersByTimeAsync(2 * HOUR);
 
-  expect(panel.builds).toBe(1);
+  expect(panel.shows).toBe(1);
 });
 
 test("once clears, then resolves when the frame is drawn", async () => {
@@ -296,10 +234,10 @@ test("once clears, then resolves when the frame is drawn", async () => {
   expect(panel.events).toEqual(["clear", "show 1"]);
 });
 
-test("once rejects when the build fails", async () => {
+test("once rejects when the frame fails", async () => {
   vi.setSystemTime(at(30, 12));
   const { panel, renders } = setup();
-  panel.failBuild = true;
+  panel.failShow = true;
 
-  await expect(renders.once()).rejects.toThrow("build failed");
+  await expect(renders.once()).rejects.toThrow("show failed");
 });

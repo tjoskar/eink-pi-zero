@@ -4,7 +4,7 @@ The author's own home display: weather, device status and household readings on 
 
 ## Code layout
 
-Each section of the screen is `components/<section>/`: `<section>.tsx` is its view and the only file with JSX, and `<section>-data.ts` gets its data (from an API, Readings or the clock) and turns it into what the view shows. Other modules there are helpers named after what they hold (`smhi.ts`, `solar.ts`, `device.ts`); a section with nothing but a view is a single `components/<section>.tsx`. State fed by MQTT that the sections read (`readings.ts`, `offline.ts`) and shared helpers (`format.ts`, `cached-json.ts`) sit at the root next to `main.ts`. When the panel redraws is decided in one place, the Render scheduler (`render-scheduler.ts`); `main.ts` only wires it to the Framework, MQTT (`mqtt.ts`, transport only) and the button.
+Each section of the screen is `components/<section>/`: `<section>.tsx` is its view and the only file with JSX, and `<section>-data.ts` gets its data (from an API, Readings or the clock) and turns it into what the view shows. Other modules there are helpers named after what they hold (`smhi.ts`, `solar.ts`, `device.ts`); a section with nothing but a view is a single `components/<section>.tsx`. State fed by MQTT that the sections read (`readings.ts`, `offline.ts`) and shared helpers (`format.ts`, `cached-json.ts`) sit at the root next to `main.tsx`. When the panel redraws is decided in one place, the Render scheduler (`render-scheduler.ts`); `main.tsx` only wires it to the Framework, MQTT (`mqtt.ts`, transport only) and the button.
 
 ## Settings
 

@@ -1,6 +1,6 @@
 /**
  * The Dashboard's MQTT messages: which kind a topic is, read without side
- * effects. `main.ts` stores each kind and decides whether it renders.
+ * effects. `main.tsx` stores each kind and decides whether it renders.
  */
 import {
   ENGINE_HEATER_REQUEST_TOPIC,

@@ -5,7 +5,7 @@
  * (weather, electricity prices, garbage schedule) to drive a single e-ink
  * dashboard display.
  */
-import { renderApp } from "./app.tsx";
+import { App } from "./app.tsx";
 import { connectMqtt } from "./mqtt.ts";
 import { config, missingConfig } from "./config.ts";
 import {
@@ -38,13 +38,13 @@ async function main(): Promise<void> {
     return;
   }
 
-  await using hardware = await initHardware();
+  // Every frame is a 4-gray full refresh.
+  await using hardware = await initHardware({ mode: "gray4" });
 
-  // Every frame is a 4-gray full refresh. Declared before `heater` and `mqtt`,
-  // which want renders; stopped explicitly at shutdown, before they go.
+  // Declared before `heater` and `mqtt`, which want renders; stopped
+  // explicitly at shutdown, before they go.
   using renders = createRenderScheduler({
-    build: renderApp,
-    show: hardware.render,
+    show: () => hardware.show(<App />),
     clear: hardware.clear,
   });
 

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, test, vi } from "vitest";
-import { setRequest, setCacheStore, memoryCacheStore } from "@tjoskar/eink";
+import { Canvas, render, setRequest, setCacheStore, memoryCacheStore } from "@tjoskar/eink";
 import type { RequestFn } from "@tjoskar/eink";
 import {
   MOCK_SMHI_RESPONSE,
@@ -9,7 +9,7 @@ import {
 import { MOCK_SMHI_WARNINGS, warningsOverTheHouse } from "./__fixtures__/smhi-warnings.ts";
 import { assertSnapshot } from "../test/snapshot-utils.ts";
 import { overrideConfig } from "./config.ts";
-import { renderApp } from "./app.tsx";
+import { App } from "./app.tsx";
 import { setConfirmedState, setEndTime } from "./components/devices/devices-data.ts";
 import {
   ATTIC_TOPICS,
@@ -63,6 +63,13 @@ afterAll(() => {
   restoreRequest();
   vi.useRealTimers();
 });
+
+/** The Dashboard as `hardware.show(<App />)` builds it: 800x480 in gray4. */
+async function renderApp(): Promise<Canvas> {
+  const canvas = new Canvas(800, 480, { mode: "gray4" });
+  await render(<App />, canvas);
+  return canvas;
+}
 
 /** Every Device on, every End time slot in use and every Reading set: the fullest layout. */
 function setFullState(): void {

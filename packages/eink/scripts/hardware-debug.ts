@@ -112,7 +112,8 @@ async function main(): Promise<void> {
   console.log("==================");
   console.log('Type "help" for available commands.\n');
 
-  const hardware = await initHardware();
+  // The mode is for show(); render takes each canvas in its own mode.
+  const hardware = await initHardware({ mode: "mono" });
   console.log();
 
   rl.setPrompt("hw> ");

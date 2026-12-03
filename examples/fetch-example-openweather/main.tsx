@@ -17,18 +17,12 @@
  * Run in dev/mock mode:
  *   WEATHER_API_KEY=xxx pnpm --filter fetch-example-openweather dev
  */
-
-import { renderApp } from "./app.tsx";
 import { initHardware } from "@tjoskar/eink";
+import { App } from "./app.tsx";
 
-async function main(): Promise<void> {
-  console.log("Fetching weather data and rendering...");
-  const canvas = await renderApp();
+await using hardware = await initHardware({ mode: "mono" });
 
-  console.log("Sending to display...");
-  await using hardware = await initHardware();
-  await hardware.render(canvas);
-  console.log("Done.");
-}
-
-await main();
+// <App> is an async component: it fetches the weather while the frame is built.
+console.log("Fetching weather data and rendering...");
+await hardware.show(<App />);
+console.log("Done.");

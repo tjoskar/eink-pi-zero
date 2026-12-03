@@ -51,7 +51,7 @@ let initialized: Hardware | null = null;
 let exit: ReturnType<typeof vi.spyOn>;
 let kill: ReturnType<typeof vi.spyOn>;
 
-async function init(options?: HardwareOptions): Promise<Hardware> {
+async function init(options: HardwareOptions = { mode: "mono" }): Promise<Hardware> {
   initialized = await initHardware(options);
   return initialized;
 }
@@ -255,6 +255,156 @@ test("the canvas is drawn as it was when render was called", async () => {
   expect(refreshedPlanes(kernel.log).at(-1)).toEqual([0x00, 0x00]); // white
 });
 
+// --- show(): build, then draw ---
+
+/** The gray of every frame built so far, in build order. */
+let built: number[] = [];
+
+/**
+ * A full-panel frame of one gray. With `until`, its build waits for it, like
+ * an app's component waiting for a fetch.
+ */
+async function Gray({ gray, until }: { gray: number; until?: Promise<void> }) {
+  built.push(gray);
+  await until;
+  return <view width={800} height={480} background={`rgb(${gray}, ${gray}, ${gray})`} />;
+}
+
+/** A frame whose build fails. */
+function Broken(): never {
+  throw new Error("no data");
+}
+
+/** A build that waits until `release()`. */
+function slowBuild() {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  return { until: promise, release: resolve };
+}
+
+// The planes in gray4 (see "on a gray4 canvas every pixel goes to the nearest of the four levels").
+const PLANES = {
+  white: [0x00, 0x00],
+  lightGray: [0xff, 0x00],
+  darkGray: [0x00, 0xff],
+  black: [0xff, 0xff],
+};
+
+beforeEach(() => {
+  built = [];
+});
+
+test("show builds a panel-sized frame in the mode from initHardware and draws it", async () => {
+  const hardware = await init({ mode: "gray4" });
+  const log = vi.spyOn(console, "log");
+  await run(hardware.show(<Gray gray={85} />));
+  expect(refreshedPlanes(kernel.log)).toEqual([PLANES.darkGray]);
+  expect(log).toHaveBeenCalledWith("[hardware] Render #0 complete (gray4)");
+});
+
+test("initHardware needs a render mode", async () => {
+  await expect(initHardware({} as HardwareOptions)).rejects.toThrow(/mode must be/);
+  expect(kernel.requested.size).toBe(0);
+});
+
+test("shows during a build build once more after it, so the frame drawn last is the newest", async () => {
+  const hardware = await init({ mode: "gray4" });
+  const first = slowBuild();
+  const shown = [
+    hardware.show(<Gray gray={255} until={first.until} />),
+    hardware.show(<Gray gray={0} />),
+    hardware.show(<Gray gray={170} />),
+  ];
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(built).toEqual([255]); // never two builds at once
+
+  first.release();
+  await run(Promise.all(shown)); // the replaced show resolves with the newer frame
+
+  expect(built).toEqual([255, 170]); // the shows during the build coalesced
+  expect(refreshedPlanes(kernel.log)).toEqual([PLANES.white, PLANES.lightGray]);
+});
+
+test("a build does not wait for the draw; the latest built frame replaces a waiting one", async () => {
+  const hardware = await init({ mode: "gray4" });
+  kernel.busyAfter.set(0x12, 5_000); // the first refresh takes 5 s
+  const drawing = hardware.show(<Gray gray={255} />);
+  await runUntil(() => kernel.log.some((op) => op.op === "spi" && op.bytes[0] === 0x12));
+
+  const replaced = hardware.show(<Gray gray={0} />);
+  const latest = hardware.show(<Gray gray={85} />);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(built).toEqual([255, 0, 85]); // built while the panel still draws the first
+
+  await run(Promise.all([drawing, replaced, latest]));
+  expect(refreshedPlanes(kernel.log)).toEqual([PLANES.white, PLANES.darkGray]);
+});
+
+test("render during a build takes its turn after the frame being built", async () => {
+  const hardware = await init({ mode: "gray4" });
+  const slow = slowBuild();
+  const shown = hardware.show(<Gray gray={255} until={slow.until} />);
+  const rendered = hardware.render(solid(0, "gray4"));
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(kernel.log.some((op) => op.op === "spi")).toBe(false);
+
+  slow.release();
+  await run(Promise.all([shown, rendered]));
+  expect(refreshedPlanes(kernel.log)).toEqual([PLANES.white, PLANES.black]);
+});
+
+test("a Clear asked for before a show is drawn before its frame", async () => {
+  const hardware = await init({ mode: "gray4" });
+  await run(hardware.show(<Gray gray={0} />)); // so the next ones wait for the refresh guard
+  kernel.log = [];
+  const slow = slowBuild();
+  const cleared = hardware.clear();
+  const shown = hardware.show(<Gray gray={170} until={slow.until} />);
+  slow.release();
+  await run(Promise.all([cleared, shown]));
+  expect(refreshedPlanes(kernel.log)).toEqual([
+    [0xff, 0x00], // the Clear: white mono
+    PLANES.lightGray,
+  ]);
+});
+
+test("a failing build is logged and rejects its show; the next show builds again", async () => {
+  const hardware = await init({ mode: "gray4" });
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  await expect(run(hardware.show(<Broken />))).rejects.toThrow("no data");
+  expect(error).toHaveBeenCalledWith("[hardware] Failed to build the frame:", expect.any(Error));
+  expect(kernel.log.some((op) => op.op === "spi")).toBe(false);
+
+  await run(hardware.show(<Gray gray={0} />));
+  expect(refreshedPlanes(kernel.log)).toEqual([PLANES.black]);
+});
+
+test("a show that fails may be ignored: it is logged, never an unhandled rejection", async () => {
+  const hardware = await init({ mode: "gray4" });
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  void hardware.show(<Broken />);
+  kernel.busyAfter.set(0x12, Infinity);
+  void hardware.show(<Gray gray={0} />);
+  await runUntil(() => error.mock.calls.length === 2);
+  expect(error.mock.calls.map(([message]) => message)).toEqual([
+    "[hardware] Failed to build the frame:",
+    "[hardware] Render #0 failed (gray4):",
+  ]);
+});
+
+test("cleanup while a frame is being built rejects its show, and it is never drawn", async () => {
+  const hardware = await init({ mode: "gray4" });
+  const slow = slowBuild();
+  const building = hardware.show(<Gray gray={0} until={slow.until} />);
+  const waiting = hardware.show(<Gray gray={85} />);
+  await run(hardware.cleanup());
+  initialized = null;
+  slow.release();
+  await expect(building).rejects.toThrow(/cleaned up/);
+  await expect(waiting).rejects.toThrow(/cleaned up/);
+  expect(built).toEqual([0]);
+  expect(kernel.log.some((op) => op.op === "spi")).toBe(false);
+});
+
 // --- BUSY ---
 
 test("BUSY is polled with a pause between reads, with a status command before each", async () => {
@@ -394,7 +544,9 @@ test("a render that fails while powering on still ends with the power off", asyn
 
 test("lines held by another app: a clear error, and nothing is left requested", async () => {
   kernel.heldByOthers.add(PWR);
-  await expect(initHardware()).rejects.toThrow("GPIO lines busy: another app owns the panel");
+  await expect(initHardware({ mode: "mono" })).rejects.toThrow(
+    "GPIO lines busy: another app owns the panel",
+  );
   expect(kernel.requested.size).toBe(0);
 });
 
@@ -408,7 +560,7 @@ test("a canvas that is not 800x480 is rejected at once, without waking the panel
 
 test("only one initHardware at a time; after cleanup it can be called again", async () => {
   const first = await init();
-  await expect(initHardware()).rejects.toThrow(/already called/);
+  await expect(initHardware({ mode: "mono" })).rejects.toThrow(/already called/);
   await run(first.cleanup());
   await expect(first.render(WHITE)).rejects.toThrow(/already cleaned up/);
   const second = await init();
@@ -464,7 +616,7 @@ test("a render every 2 s: at most 3 a minute, then after 20 in an hour the proce
 });
 
 test("the refresh limits can be overridden", async () => {
-  const hardware = await init({ refreshLimits: { perHour: 2 } });
+  const hardware = await init({ mode: "mono", refreshLimits: { perHour: 2 } });
   await run(hardware.render(WHITE));
   await run(hardware.render(WHITE));
   await expect(run(hardware.render(WHITE))).rejects.toThrow(/cleaned up/);

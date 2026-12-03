@@ -1,4 +1,4 @@
-import { Icon, Canvas, render } from "@tjoskar/eink";
+import { Icon } from "@tjoskar/eink";
 import { getWeatherDisplayData, type WeatherDisplayData, type ForecastDay } from "./weather-api.ts";
 
 const DETAIL_ICONS = {
@@ -61,7 +61,7 @@ function Forecast({ days }: { days: ForecastDay[] }) {
   );
 }
 
-function App({ data }: { data: WeatherDisplayData }) {
+function Weather({ data }: { data: WeatherDisplayData }) {
   return (
     <view width={800} height={480} padding={16} direction="column" gap={12} background="white">
       <CurrentWeather data={data.current} />
@@ -70,10 +70,9 @@ function App({ data }: { data: WeatherDisplayData }) {
   );
 }
 
-export async function renderApp(): Promise<Canvas> {
+/** The weather display. Async: it fetches the weather as the frame is built. */
+export async function App() {
   const data = await getWeatherDisplayData();
   if (!data) throw new Error("No weather data available");
-  const canvas = new Canvas(800, 480, { mode: "mono" });
-  await render(<App data={data} />, canvas);
-  return canvas;
+  return <Weather data={data} />;
 }
