@@ -53,6 +53,14 @@ export function LineChart(props: LineChartProps & { width: number; height: numbe
 }
 
 /**
+ * The gaps between count evenly spaced items (points or labels). At least 1,
+ * so a single item sits at the start (left or bottom) instead of at NaN.
+ */
+function gaps(count: number): number {
+  return Math.max(count - 1, 1);
+}
+
+/**
  * Draw a <linechart> into its layout box. Called by `render()`.
  */
 export function drawLineChart(props: LineChartProps, box: LayoutBox, ctx: SKRSContext2D): void {
@@ -70,8 +78,9 @@ export function drawLineChart(props: LineChartProps, box: LayoutBox, ctx: SKRSCo
 
   // Chart dimensions and margins for labels
   const labelFont = buildFontString(12);
+  const xCount = xLabels?.length ?? xLabelCount ?? 0;
   const yLabelWidth = yLabelCount ? 40 : 0;
-  const xLabelHeight = xLabelCount || xLabels ? 20 : 0;
+  const xLabelHeight = xCount ? 20 : 0;
 
   const chartX = box.x + yLabelWidth;
   const chartY = box.y;
@@ -85,7 +94,7 @@ export function drawLineChart(props: LineChartProps, box: LayoutBox, ctx: SKRSCo
 
   // Helper to convert data index to X coordinate
   const indexToX = (index: number): number => {
-    return chartX + (index / (data.length - 1)) * chartWidth;
+    return chartX + (index / gaps(data.length)) * chartWidth;
   };
 
   // Helper to convert value to Y coordinate (inverted, since Y grows downward)
@@ -102,7 +111,7 @@ export function drawLineChart(props: LineChartProps, box: LayoutBox, ctx: SKRSCo
     ctx.textBaseline = "middle";
 
     for (let i = 0; i < yLabelCount; i++) {
-      const value = minValue + (valueRange * i) / (yLabelCount - 1);
+      const value = minValue + (valueRange * i) / gaps(yLabelCount);
       const y = valueToY(value);
       const label = Number.isInteger(value) ? String(value) : value.toFixed(1);
       ctx.fillText(label, box.x, y + 4);
@@ -111,13 +120,12 @@ export function drawLineChart(props: LineChartProps, box: LayoutBox, ctx: SKRSCo
 
   // Draw X-axis labels (xLabels, or the data index), centred under their
   // data point in the label row
-  const xCount = xLabels?.length ?? xLabelCount ?? 0;
   ctx.font = labelFont;
   ctx.fillStyle = resolveColor("darkGray");
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   for (let i = 0; i < xCount; i++) {
-    const dataIndex = Math.floor((i / (xCount - 1)) * (data.length - 1));
+    const dataIndex = Math.floor((i / gaps(xCount)) * (data.length - 1));
     const label = xLabels?.[i] ?? String(dataIndex);
     ctx.fillText(label, indexToX(dataIndex), chartY + chartHeight + xLabelHeight / 2);
   }

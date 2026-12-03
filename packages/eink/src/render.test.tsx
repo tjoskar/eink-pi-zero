@@ -290,3 +290,42 @@ test("a line chart looks the same whether or not a text was drawn before it", as
   // not move the chart's labels.
   expect(pixelsFrom(afterText, 100).equals(pixelsFrom(alone, 100))).toBe(true);
 });
+
+/** Render a line chart alone on a mono canvas 20 px taller than the chart. */
+async function renderChart(chart: JSXElement): Promise<Canvas> {
+  const canvas = new Canvas(200, 120, { mode: "mono" });
+  await render(<view>{chart}</view>, canvas);
+  return canvas;
+}
+
+test("a line chart with one data point draws it at the left", async () => {
+  const canvas = await renderChart(
+    <linechart data={[5]} width={200} height={100} markedIndex={0} showAxisLines={false} />,
+  );
+  // The marked point sits at the bottom left; nothing else is drawn.
+  expect(hasInk(canvas, 0, 90, 10, 110)).toBe(true);
+  expect(hasInk(canvas, 10, 0, 200, 120)).toBe(false);
+});
+
+test("a line chart with one y label draws it at the bottom", async () => {
+  const canvas = await renderChart(
+    <linechart data={[3, 1, 4]} width={200} height={100} yLabelCount={1} showAxisLines={false} />,
+  );
+  expect(hasInk(canvas, 0, 90, 40, 120)).toBe(true);
+});
+
+test("a line chart with one x label draws it at the left", async () => {
+  const canvas = await renderChart(
+    <linechart data={[1, 1]} width={200} height={100} xLabelCount={1} showAxisLines={false} />,
+  );
+  // The line runs along y = 80; the label "0" sits below it in the label row.
+  expect(hasInk(canvas, 0, 84, 20, 100)).toBe(true);
+});
+
+test("a line chart with no x labels uses its full height", async () => {
+  const canvas = await renderChart(
+    <linechart data={[0, 1]} width={200} height={100} xLabels={[]} showAxisLines={false} />,
+  );
+  // The line starts at the bottom left (y = 100), not 20 px higher.
+  expect(hasInk(canvas, 0, 90, 20, 100)).toBe(true);
+});

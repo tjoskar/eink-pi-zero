@@ -18,6 +18,7 @@ All notable changes to `@tjoskar/eink` are documented here. The format is based 
 - A `color` or `background` is only looked up among the theme's own color names. Before, a name on `Object.prototype` such as `"constructor"` resolved to a function instead of being passed on as a CSS color.
 - `createCache().read()` returns cached `0`, `""` and `false`. Before, it treated them as missing and returned `null`.
 - `fetchJson()` with both `timeout` and `signal` aborts on whichever comes first. Before, the timeout replaced the caller's signal, which then had no effect.
+- A `<linechart>` with one data point, `yLabelCount={1}` or one x label draws the point or label at the start (left, or bottom for a y label). Before, it divided by zero and drew nothing. With `xLabels={[]}` the chart uses its full height instead of keeping an empty 20 px label row.
 
 ### Changed
 
