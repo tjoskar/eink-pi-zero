@@ -1,18 +1,19 @@
 /**
- * PNG (800x480) to the bytes the panel takes, the same as the Python
- * driver's getbuffer() and getbuffer_4Gray() + display_4Gray() produce
- * (checked byte for byte by the golden tests).
+ * A frame's pixels (RGBA, 800x480) to the bytes the panel takes, the same as
+ * the Python driver's getbuffer() and getbuffer_4Gray() + display_4Gray()
+ * produce (checked byte for byte by the golden tests).
  */
-import { PNG } from "pngjs";
 import { luminance, nearestLevel } from "../gray4.ts";
 import { HEIGHT, PLANE_SIZE, type Planes, WIDTH } from "./epd.ts";
 
-function decode(png: Uint8Array): Uint8Array {
-  const image = PNG.sync.read(Buffer.from(png.buffer, png.byteOffset, png.byteLength));
-  if (image.width !== WIDTH || image.height !== HEIGHT) {
-    throw new Error(`image is ${image.width}x${image.height}, the panel is ${WIDTH}x${HEIGHT}`);
+/** A frame's pixels: RGBA, 4 bytes per pixel, row by row, as `getImageData()` gives them. */
+export type Rgba = Uint8Array | Uint8ClampedArray;
+
+function checkSize(rgba: Rgba): Rgba {
+  if (rgba.length !== WIDTH * HEIGHT * 4) {
+    throw new Error(`image is ${rgba.length} bytes, the panel takes ${WIDTH}x${HEIGHT} RGBA`);
   }
-  return image.data; // RGBA
+  return rgba;
 }
 
 const clip8 = (v: number) => (v <= 0 ? 0 : v >= 255 ? 255 : v);
@@ -22,8 +23,8 @@ const clip8 = (v: number) => (v <= 0 ? 0 : v >= 255 ? 255 : v);
  * inverse, as display() sends them. Pillow's convert("1"): luminance
  * 299/587/114, then Floyd–Steinberg as in Convert.c's tobilevel.
  */
-export function toMonoPlanes(png: Uint8Array): Planes {
-  const rgba = decode(png);
+export function toMonoPlanes(pixels: Rgba): Planes {
+  const rgba = checkSize(pixels);
   const out = new Uint8Array(PLANE_SIZE);
   const errors = new Int32Array(WIDTH + 1);
   for (let y = 0; y < HEIGHT; y++) {
@@ -60,8 +61,8 @@ const PLANE13_BIT = [1, 1, 0, 0];
  * The two 4-gray planes. Every pixel becomes its nearest level; images were
  * already dithered to the levels when drawn on a `gray4` canvas.
  */
-export function toGray4Planes(png: Uint8Array): Planes {
-  const rgba = decode(png);
+export function toGray4Planes(pixels: Rgba): Planes {
+  const rgba = checkSize(pixels);
   const plane10 = new Uint8Array(PLANE_SIZE);
   const plane13 = new Uint8Array(PLANE_SIZE);
   for (let byte = 0; byte < PLANE_SIZE; byte++) {

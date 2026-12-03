@@ -32,7 +32,7 @@ This project renders a JSX-based UI to a **Waveshare 7.5" V2 e-ink display** (80
 | `spi.ts`      | `/dev/spidev0.0`: mode 0, 8 bits, 4 MHz, transfers of at most 4096 bytes         |
 | `epd.ts`      | The Waveshare 7.5" V2 command sequences (init, fast, 4-gray, clear, sleep)       |
 | `panel.ts`    | Panel, LEDs and buttons together; `release()` turns everything off synchronously |
-| `image.ts`    | PNG to the bytes the panel takes (1-bit or two 4-gray planes)                    |
+| `image.ts`    | RGBA pixels to the bytes the panel takes (1-bit or two 4-gray planes)            |
 
 `hardware.ts` (above the driver) gives the app a handle from `initHardware({ mode })`, the one way to show a frame, clear, set an LED or watch a button; only one handle per process, since the GPIO lines can only be held once. It decides _when_ to build and draw: builds run one at a time (so the frame handed over last is the newest), draws never overlap, a refresh guard limits how often the panel refreshes, and cleanup (deep sleep, then power off) runs on SIGINT, SIGTERM and SIGHUP, after which `hardware.stopped` has resolved and the process gets 5 s to end before the signal is raised again; on exit the power is dropped without deep sleep. Every draw is a full refresh that ends with the panel in deep sleep and its power off.
 
@@ -103,7 +103,7 @@ pnpm --filter hello-world dev  # Automatically sets MOCK=1
 
 In mock mode:
 
-- A render writes `preview.png` instead of driving the panel
+- A render writes `preview.png` instead of driving the panel (the only place a frame is encoded to PNG)
 - Press `'b'` to simulate a button press
 - No GPIO/SPI calls are made
 
@@ -114,7 +114,7 @@ In mock mode:
 1. **TypeScript** describes the UI with JSX and hands it to **`hardware.show(<App />)`** (on the handle from `initHardware({ mode })`)
 2. **The build stage** in `hardware.ts` builds one frame at a time: a new 800x480 canvas in the app's render mode, then `render(element, canvas)`. A `show()` during a build replaces any frame still waiting to be built and is built after it, so the frame handed to the draw stage last is always the newest. Building never waits for the draw. (`hardware.render(canvas)`, for a canvas the app built itself, takes the same turn without the build.) Noto Sans registers itself before the first `render()`, Material Icons at the first `<Icon>`
 3. **`render()`** resolves the components (async ones may fetch), lets the **layout engine** (Yoga) compute flexbox positions and draws the elements with **Canvas** (@napi-rs/canvas), in `mono` or `gray4` render mode
-4. **The draw stage** exports the built canvas to PNG right away, then waits for the refresh guard; only the latest frame waiting is drawn. A frame that fails to build or draw is logged, and its `show()` rejects
+4. **The draw stage** copies the built canvas's pixels (RGBA, `getImageData()`) right away, then waits for the refresh guard; only the latest frame waiting is drawn. A frame that fails to build or draw is logged, and its `show()` rejects
 5. **`hardware.ts`** picks the init, in one place: `gray4` is always a 4-gray init; for `mono` the first render clears with a normal init, then fast with a normal init every 6th render. A `hardware.clear()` is a white mono refresh with a normal init; one that waits is drawn before the latest frame, never replaced by it
-6. **`panel.ts`** converts the PNG to panel bytes (`image.ts`) before waking the panel, then runs the init, the optional Clear and the refresh, and stops between those steps once cleanup has started
+6. **`panel.ts`** converts the RGBA pixels to panel bytes (`image.ts`) before waking the panel, then runs the init, the optional Clear and the refresh, and stops between those steps once cleanup has started
 7. **`epd.ts`** powers the panel on, runs that init, sends the frame over SPI, waits for BUSY and puts the panel into deep sleep with its power off

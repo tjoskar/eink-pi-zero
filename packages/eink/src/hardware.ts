@@ -123,8 +123,12 @@ export interface Hardware extends AsyncDisposable {
 /** What `HardwareController` needs from a panel: the real `Panel` or the mock one. */
 export type PanelApi = Pick<Panel, "render" | "setLed" | "watchButton" | "release">;
 
-/** A built frame: a canvas as it was when it was handed over. */
-type Built = { kind: "canvas"; png: Uint8Array; mode: RenderMode };
+/**
+ * A built frame: a canvas's pixels (RGBA, ~1.5 MB) as they were when it was
+ * handed over. At most three are held: the one drawing, the one waiting to
+ * be drawn and a `render()` canvas waiting behind a build.
+ */
+type Built = { kind: "canvas"; rgba: Uint8ClampedArray; mode: RenderMode };
 
 /** What the draw stage draws: a built frame or a Clear. */
 type Request = Built | { kind: "clear" };
@@ -233,7 +237,7 @@ class HardwareController {
         this.#unbuilt = null;
         let built: Built;
         try {
-          built = "png" in frame ? frame : await this.#build(frame);
+          built = "rgba" in frame ? frame : await this.#build(frame);
         } catch (err) {
           console.error("[hardware] Failed to build the frame:", err);
           for (const w of waiters) w.reject(err);
@@ -254,7 +258,7 @@ class HardwareController {
   async #build(element: JSXElement): Promise<Built> {
     const canvas = new Canvas(WIDTH, HEIGHT, { mode: this.#mode });
     await render(element, canvas);
-    return { kind: "canvas", png: canvas.toPng(), mode: canvas.mode };
+    return snapshot(canvas);
   }
 
   /** Hand a built frame or a Clear to the draw stage. */
@@ -328,15 +332,15 @@ class HardwareController {
    */
   #frame(request: Request): { frame: Frame; label: string } {
     if (request.kind === "clear") {
-      const white = new Canvas(WIDTH, HEIGHT, { mode: "mono" }).toPng();
-      return { frame: { png: white, init: "normal" }, label: "clear" };
+      const white = new Uint8ClampedArray(WIDTH * HEIGHT * 4).fill(255);
+      return { frame: { rgba: white, init: "normal" }, label: "clear" };
     }
-    const { png, mode } = request;
-    if (mode === "gray4") return { frame: { png, init: "gray4" }, label: "gray4" };
+    const { rgba, mode } = request;
+    if (mode === "gray4") return { frame: { rgba, init: "gray4" }, label: "gray4" };
 
     const init = this.#renderCount % NORMAL_INIT_INTERVAL === 0 ? "normal" : "fast";
     const clearFirst = this.#renderCount === 0;
-    return { frame: { png, init, clearFirst }, label: clearFirst ? `clear + ${init}` : init };
+    return { frame: { rgba, init, clearFirst }, label: clearFirst ? `clear + ${init}` : init };
   }
 
   #msUntilAllowed(): number | "loop" {
@@ -457,7 +461,7 @@ export async function initHardware(options: HardwareOptions): Promise<Hardware> 
         return mayBeIgnored(Promise.reject(error));
       }
       // Captured as the canvas is at the call.
-      return mayBeIgnored(hw.show({ kind: "canvas", png: canvas.toPng(), mode: canvas.mode }));
+      return mayBeIgnored(hw.show(snapshot(canvas)));
     },
     clear: () => mayBeIgnored(hw.request({ kind: "clear" })),
     setLed: (pin, state) => hw.setLed(pin, state),
@@ -466,6 +470,14 @@ export async function initHardware(options: HardwareOptions): Promise<Hardware> 
     stopped: hw.stopAsked.promise,
     [Symbol.asyncDispose]: () => hw.stop(),
   };
+}
+
+/**
+ * A built frame from `canvas`: a copy of its pixels as they are now, so it
+ * can be drawn later while the canvas changes. No PNG: the driver takes RGBA.
+ */
+function snapshot(canvas: Canvas): Built {
+  return { kind: "canvas", rgba: canvas.getImageData().data, mode: canvas.mode };
 }
 
 /**

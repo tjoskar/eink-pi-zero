@@ -2,17 +2,31 @@
  * The panel in mock mode (MOCK=1), for development without a Pi: a render
  * writes preview.png, the 'b' key presses every button, and an LED change is
  * logged. Puts stdin in raw mode for the 'b' key, so Ctrl+C is handled here.
+ * The only place a frame is encoded to PNG.
  */
+import { createCanvas, ImageData } from "@napi-rs/canvas";
 import { writeFile } from "node:fs/promises";
-import { PNG } from "pngjs";
 import { quantizeGray4 } from "../gray4.ts";
 import type { PanelApi } from "../hardware.ts";
+import { HEIGHT, WIDTH } from "./epd.ts";
+import type { Frame } from "./panel.ts";
 
-/** A gray4 frame as the panel shows it: every pixel at its nearest level. */
-function asPanelShows(png: Uint8Array): Uint8Array {
-  const image = PNG.sync.read(Buffer.from(png));
-  quantizeGray4(image.data);
-  return PNG.sync.write(image);
+/**
+ * The frame as preview.png: a mono frame as drawn, a gray4 frame as the
+ * panel shows it (every pixel at its nearest level). The frame is not changed.
+ */
+function preview(frame: Frame): Buffer {
+  const { rgba } = frame;
+  let pixels: Uint8ClampedArray;
+  if (frame.init === "gray4") {
+    pixels = new Uint8ClampedArray(rgba); // a copy
+    quantizeGray4(pixels);
+  } else {
+    pixels = new Uint8ClampedArray(rgba.buffer, rgba.byteOffset, rgba.length);
+  }
+  const canvas = createCanvas(WIDTH, HEIGHT);
+  canvas.getContext("2d").putImageData(new ImageData(pixels, WIDTH, HEIGHT), 0, 0);
+  return canvas.toBuffer("image/png");
 }
 
 export function createMockPanel(): PanelApi {
@@ -40,7 +54,7 @@ export function createMockPanel(): PanelApi {
   return {
     async render(frame) {
       const mode = frame.init === "gray4" ? "gray4" : "mono";
-      await writeFile("preview.png", mode === "gray4" ? asPanelShows(frame.png) : frame.png);
+      await writeFile("preview.png", preview(frame));
       console.log(`[hardware] Mock render (${mode}): preview.png`);
     },
     setLed(pin, state) {
