@@ -6,14 +6,7 @@
  * levels, with the image dithered to them as it is drawn.
  */
 import { App } from "./app.tsx";
-import {
-  Canvas,
-  render,
-  registerFont,
-  renderToDisplay,
-  initHardware,
-  fontPath,
-} from "@tjoskar/eink";
+import { Canvas, render, registerFont, initHardware, fontPath } from "@tjoskar/eink";
 
 async function main(): Promise<void> {
   registerFont(fontPath("noto-sans-regular.ttf"), "Noto Sans");
@@ -22,8 +15,8 @@ async function main(): Promise<void> {
   const canvas = await renderApp();
 
   console.log("Render to display");
-  await using _hardware = await initHardware();
-  await renderToDisplay(canvas);
+  await using hardware = await initHardware();
+  await hardware.render(canvas);
 }
 
 async function renderApp(): Promise<Canvas> {

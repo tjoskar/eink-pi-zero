@@ -73,14 +73,7 @@ export function App() {
 
 ```tsx
 // examples/my-app/main.tsx
-import {
-  Canvas,
-  render,
-  registerFont,
-  fontPath,
-  renderToDisplay,
-  initHardware,
-} from "@tjoskar/eink";
+import { Canvas, render, registerFont, fontPath, initHardware } from "@tjoskar/eink";
 
 function App() {
   return (
@@ -97,8 +90,8 @@ registerFont(fontPath("noto-sans-regular.ttf"), "Noto Sans");
 const canvas = new Canvas(800, 480, { mode: "mono" });
 await render(<App />, canvas);
 
-await using _hardware = await initHardware();
-await renderToDisplay(canvas);
+await using hardware = await initHardware();
+await hardware.render(canvas);
 ```
 
 Text is drawn in Noto Sans at 16px unless it sets `font` or `size`; set them on each `<text>` that needs another.

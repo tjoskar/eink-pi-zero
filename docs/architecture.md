@@ -34,7 +34,7 @@ This project renders a JSX-based UI to a **Waveshare 7.5" V2 e-ink display** (80
 | `panel.ts`    | Panel, LEDs and buttons together; `release()` turns everything off synchronously |
 | `image.ts`    | PNG to the bytes the panel takes (1-bit or two 4-gray planes)                    |
 
-`hardware.ts` (above the driver) decides _when_ to render: renders never overlap, a refresh guard limits how often the panel refreshes, and cleanup (deep sleep, then power off) runs on SIGINT, SIGTERM and SIGHUP; on exit the power is dropped without deep sleep. Every render is a full refresh that ends with the panel in deep sleep and its power off.
+`hardware.ts` (above the driver) gives the app a handle from `initHardware()`, the one way to render, clear, set an LED or watch a button; only one handle per process, since the GPIO lines can only be held once. It decides _when_ to render: renders never overlap, a refresh guard limits how often the panel refreshes, and cleanup (deep sleep, then power off) runs on SIGINT, SIGTERM and SIGHUP; on exit the power is dropped without deep sleep. Every render is a full refresh that ends with the panel in deep sleep and its power off.
 
 `epd.ts` sends the same command/data sequences as Waveshare's Python driver (`epd7in5_v2.py`). Tests compare every sequence with recordings of that driver (`src/driver/__golden__/`) against a fake kernel (`syscalls.fake.ts`), so the driver is tested without a Pi.
 
@@ -114,7 +114,7 @@ In mock mode:
 1. **TypeScript** describes the UI with JSX
 2. **Layout engine** (Yoga) computes flexbox positions
 3. **Canvas** (@napi-rs/canvas) draws elements to pixels, in `mono` or `gray4` render mode
-4. **`renderToDisplay(canvas)`** exports the canvas to PNG right away, then waits for the refresh guard
-5. **`hardware.ts`** picks the init, in one place: `gray4` is always a 4-gray init; for `mono` the first render clears with a normal init, then fast with a normal init every 6th render. A `clearDisplay()` is a white mono refresh with a normal init; one that waits is drawn before the latest frame, never replaced by it
+4. **`hardware.render(canvas)`** (on the handle from `initHardware()`) exports the canvas to PNG right away, then waits for the refresh guard
+5. **`hardware.ts`** picks the init, in one place: `gray4` is always a 4-gray init; for `mono` the first render clears with a normal init, then fast with a normal init every 6th render. A `hardware.clear()` is a white mono refresh with a normal init; one that waits is drawn before the latest frame, never replaced by it
 6. **`panel.ts`** converts the PNG to panel bytes (`image.ts`) before waking the panel, then runs the init, the optional Clear and the refresh, and stops between those steps once cleanup has started
 7. **`epd.ts`** powers the panel on, runs that init, sends the frame over SPI, waits for BUSY and puts the panel into deep sleep with its power off

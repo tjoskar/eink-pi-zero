@@ -3,15 +3,11 @@ export { render } from "./render.ts";
 export { Canvas, type CanvasOptions, type RenderMode } from "./canvas/napi-canvas.ts";
 export { registerFont, registerIconFont, fontPath } from "./canvas/register-font.ts";
 export {
-  renderToDisplay,
-  clearDisplay,
   initHardware,
-  onButtonPress,
-  setLed,
   DEFAULT_REFRESH_LIMITS,
   REFRESH_LOOP_EXIT_CODE,
   type ButtonCallback,
-  type HardwareHandle,
+  type Hardware,
   type HardwareOptions,
   type RefreshLimits,
 } from "./hardware.ts";

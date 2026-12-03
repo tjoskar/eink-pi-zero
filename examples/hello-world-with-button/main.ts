@@ -7,15 +7,7 @@
  * - LED control: each press toggles the LED
  */
 import { renderApp } from "./app.tsx";
-import {
-  initHardware,
-  onButtonPress,
-  setLed,
-  renderToDisplay,
-  registerFont,
-  fontPath,
-  IS_MOCK,
-} from "@tjoskar/eink";
+import { initHardware, registerFont, fontPath, IS_MOCK, type Hardware } from "@tjoskar/eink";
 import { once } from "node:events";
 
 /** GPIO pin for the button */
@@ -31,16 +23,16 @@ let buttonPresses = 0;
  * Update the LED and the display with current state. A press during a render
  * is not lost: the Framework draws the latest canvas once the panel is free.
  */
-async function updateDisplay(): Promise<void> {
+async function updateDisplay(hardware: Hardware): Promise<void> {
   try {
     // Off at start, on after the first press, off after the second, ...
-    await setLed(LED_PIN, buttonPresses % 2 === 1);
+    hardware.setLed(LED_PIN, buttonPresses % 2 === 1);
 
     const canvas = await renderApp({
       buttonPresses,
       lastUpdate: new Date(),
     });
-    await renderToDisplay(canvas);
+    await hardware.render(canvas);
     console.log("Display updated successfully");
   } catch (error) {
     console.error("Failed to update display", error);
@@ -50,12 +42,12 @@ async function updateDisplay(): Promise<void> {
 /**
  * Handle button press.
  */
-function handleButtonPress(): void {
+function handleButtonPress(hardware: Hardware): void {
   buttonPresses++;
   console.log(`Button pressed (total: ${buttonPresses})`);
 
   // Update display immediately
-  void updateDisplay();
+  void updateDisplay(hardware);
 }
 
 /**
@@ -66,13 +58,13 @@ async function main(): Promise<void> {
   registerFont(fontPath("noto-sans-regular.ttf"), "Noto Sans");
 
   // Take the panel, button and LED
-  await using _hardware = await initHardware();
+  await using hardware = await initHardware();
 
   // Set up button handler
-  await onButtonPress(BUTTON_PIN, handleButtonPress);
+  hardware.onButtonPress(BUTTON_PIN, () => handleButtonPress(hardware));
 
   // Initial display update
-  await updateDisplay();
+  await updateDisplay(hardware);
 
   console.log("Application started");
 

@@ -20,11 +20,11 @@ import mqtt from "mqtt";
 import { renderApp } from "./app.tsx";
 import { DEVICES_CONFIG } from "./devices.ts";
 import {
-  renderToDisplay,
   initHardware,
   registerFont,
   registerIconFont,
   fontPath,
+  type Hardware,
 } from "@tjoskar/eink";
 import { once } from "node:events";
 
@@ -46,10 +46,10 @@ let debounceTimer: ReturnType<typeof setTimeout> | null = null;
  * Render the current state. A state change during a render is not lost: the
  * Framework draws the latest canvas once the panel is free.
  */
-async function updateDisplay(): Promise<void> {
+async function updateDisplay(hardware: Hardware): Promise<void> {
   try {
     const canvas = await renderApp(devices);
-    await renderToDisplay(canvas);
+    await hardware.render(canvas);
     console.log("Display updated");
   } catch (error) {
     console.error("Failed to update display", error);
@@ -60,17 +60,17 @@ async function updateDisplay(): Promise<void> {
  * Schedule a debounced display update. Resets the timer on each call
  * so rapid messages (e.g. retained messages on connect) are batched.
  */
-function scheduleUpdate(): void {
+function scheduleUpdate(hardware: Hardware): void {
   if (debounceTimer) {
     clearTimeout(debounceTimer);
   }
   debounceTimer = setTimeout(() => {
     debounceTimer = null;
-    void updateDisplay();
+    void updateDisplay(hardware);
   }, RENDER_DEBOUNCE_MS);
 }
 
-function connectMqtt(): mqtt.MqttClient {
+function connectMqtt(hardware: Hardware): mqtt.MqttClient {
   const url = `mqtt://${MQTT_HOST}:${MQTT_PORT}`;
   console.log(`Connecting to MQTT broker at ${url}...`);
 
@@ -85,7 +85,7 @@ function connectMqtt(): mqtt.MqttClient {
     // The broker sends the retained messages (the current states) right after
     // the subscribe. Scheduling a render now draws them all in one refresh,
     // and still draws the display if no device has a retained message.
-    client.subscribe(topic, () => scheduleUpdate());
+    client.subscribe(topic, () => scheduleUpdate(hardware));
   });
 
   client.on("message", (topic: string, payload: Buffer) => {
@@ -103,7 +103,7 @@ function connectMqtt(): mqtt.MqttClient {
 
     device.on = isOn;
     console.log(`${device.label}: ${isOn ? "ON" : "OFF"}`);
-    scheduleUpdate();
+    scheduleUpdate(hardware);
   });
 
   client.on("error", (err) => {
@@ -126,11 +126,11 @@ async function main(): Promise<void> {
   registerFont(fontPath("noto-sans-regular.ttf"), "Noto Sans");
   registerIconFont();
 
-  await using _hardware = await initHardware();
+  await using hardware = await initHardware();
 
   // The first render happens once subscribed (see connectMqtt), so the
   // display never shows a made-up "all off" state.
-  const client = connectMqtt();
+  const client = connectMqtt(hardware);
 
   await Promise.race([once(process, "SIGINT"), once(process, "SIGTERM"), once(process, "SIGHUP")]);
 

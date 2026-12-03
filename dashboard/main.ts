@@ -22,16 +22,7 @@ import { READING_TOPICS, setReading } from "./readings.ts";
 import { HA_STATUS_TOPIC, brokerConnected, brokerLost, setHaStatus } from "./offline.ts";
 import { parseMessage } from "./messages.ts";
 import { createRenderScheduler } from "./render-scheduler.ts";
-import {
-  clearDisplay,
-  registerFont,
-  registerIconFont,
-  renderToDisplay,
-  initHardware,
-  onButtonPress,
-  setLed,
-  fontPath,
-} from "@tjoskar/eink";
+import { registerFont, registerIconFont, initHardware, fontPath } from "@tjoskar/eink";
 import { once } from "node:events";
 
 registerFont(fontPath("noto-sans-regular.ttf"), "Noto Sans");
@@ -50,14 +41,14 @@ async function main(): Promise<void> {
     return;
   }
 
-  await using _hardware = await initHardware();
+  await using hardware = await initHardware();
 
   // Every frame is a 4-gray full refresh. Declared before `heater` and `mqtt`,
   // which want renders; stopped explicitly at shutdown, before they go.
   using renders = createRenderScheduler({
     build: renderApp,
-    show: renderToDisplay,
-    clear: clearDisplay,
+    show: hardware.render,
+    clear: hardware.clear,
   });
 
   if (config.renderOnce) {
@@ -75,10 +66,13 @@ async function main(): Promise<void> {
       console.log(`Button: Engine Heater Request → ${payload.toUpperCase()}`);
       mqtt.publish(ENGINE_HEATER_REQUEST_TOPIC, payload);
     },
-    setLed: (state) =>
-      setLed(ENGINE_HEATER_LED_PIN, state).catch((err) =>
-        console.error("LED error", err instanceof Error ? err : undefined),
-      ),
+    setLed(state) {
+      try {
+        hardware.setLed(ENGINE_HEATER_LED_PIN, state);
+      } catch (err) {
+        console.error("LED error", err instanceof Error ? err : undefined);
+      }
+    },
     device: deviceCell(ENGINE_HEATER_TOPIC),
     render: () => renders.want("engine heater"),
   });
@@ -116,7 +110,7 @@ async function main(): Promise<void> {
 
   await renders.start(mqtt.ready);
 
-  await onButtonPress(ENGINE_HEATER_BUTTON_PIN, () => heater.press());
+  hardware.onButtonPress(ENGINE_HEATER_BUTTON_PIN, () => heater.press());
 
   await Promise.race([once(process, "SIGINT"), once(process, "SIGTERM"), once(process, "SIGHUP")]);
 

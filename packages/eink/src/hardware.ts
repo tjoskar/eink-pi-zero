@@ -41,13 +41,35 @@ export interface HardwareOptions {
   refreshLimits?: Partial<RefreshLimits>;
 }
 
-/** Returned by `initHardware`. Use with `await using`. */
-export interface HardwareHandle extends AsyncDisposable {
+/**
+ * The panel, buttons and LEDs, from `initHardware()`. Use with `await using`.
+ * Its functions can be passed on as callbacks (`show: hardware.render`).
+ * Write your own object of this type to test app code without hardware.
+ */
+export interface Hardware extends AsyncDisposable {
+  /**
+   * Render an 800x480 canvas to the panel, in the canvas's render mode. What
+   * the canvas shows now is drawn, even if it changes while the render waits.
+   * Resolves once this frame, or a newer one that replaced it while waiting,
+   * has been drawn.
+   */
+  render: (canvas: Canvas) => Promise<void>;
+  /**
+   * Clear the panel: a white mono full refresh (normal init), logged as
+   * `(clear)`. Counts as a render for the refresh guard. A Clear that has to
+   * wait is never replaced by a later `render()`: it is drawn first, then the
+   * latest canvas.
+   */
+  clear: () => Promise<void>;
+  /** Set the LED on `pin`: on, off, or blink until the next call. */
+  setLed: (pin: number, state: boolean | "blink") => void;
+  /** Call `callback` on every press of the button on `pin` (to ground; pull-up and debounce built in). */
+  onButtonPress: (pin: number, callback: ButtonCallback) => void;
   /** Same as disposing: waits for a running render's deep sleep, then releases everything. */
-  cleanup(): Promise<void>;
+  cleanup: () => Promise<void>;
 }
 
-/** What `Hardware` needs from a panel: the real `Panel` or the mock one. */
+/** What `HardwareController` needs from a panel: the real `Panel` or the mock one. */
 export type PanelApi = Pick<Panel, "render" | "setLed" | "watchButton" | "release">;
 
 /** What an app asked for: a canvas as it was at the call, or a Clear. */
@@ -70,7 +92,7 @@ interface Pending {
   waiters: Waiter[];
 }
 
-class Hardware {
+class HardwareController {
   readonly #panel: PanelApi;
   readonly #limits: RefreshLimits;
   readonly #stopping = new AbortController();
@@ -108,7 +130,7 @@ class Hardware {
     }
   }
 
-  render(request: Request): Promise<void> {
+  request(request: Request): Promise<void> {
     if (this.#stopping.signal.aborted) {
       return Promise.reject(new Error("[hardware] already cleaned up"));
     }
@@ -250,30 +272,28 @@ class Hardware {
       this.#panel.release();
       process.off("exit", this.#onExit);
       for (const [signal, handler] of this.#signalHandlers) process.off(signal, handler);
-      if (hardware === this) hardware = null;
+      if (active === this) active = null;
     })();
     return this.#stopped;
   }
 }
 
-let hardware: Hardware | null = null;
-
-function current(): Hardware {
-  if (!hardware) throw new Error("[hardware] call initHardware() first");
-  return hardware;
-}
+/** The one controller of this process: the GPIO lines can only be held once. */
+let active: HardwareController | null = null;
 
 /**
  * Take the panel, buttons and LEDs. Fails if another process holds the GPIO
- * lines. Cleans up on SIGINT, SIGTERM and SIGHUP too (and re-raises the
- * signal if the app does not handle it).
+ * lines, or if this process already has them (until `cleanup()`). Cleans up
+ * on SIGINT, SIGTERM and SIGHUP too (and re-raises the signal if the app does
+ * not handle it).
  *
  * ```ts
  * await using hardware = await initHardware();
+ * await hardware.render(canvas);
  * ```
  */
-export async function initHardware(options: HardwareOptions = {}): Promise<HardwareHandle> {
-  if (hardware) throw new Error("[hardware] initHardware() was already called");
+export async function initHardware(options: HardwareOptions = {}): Promise<Hardware> {
+  if (active) throw new Error("[hardware] initHardware() was already called");
   const limits = { ...DEFAULT_REFRESH_LIMITS, ...options.refreshLimits };
   let panel: PanelApi;
   if (IS_MOCK) {
@@ -283,45 +303,24 @@ export async function initHardware(options: HardwareOptions = {}): Promise<Hardw
     const { Panel } = await import("./driver/panel.ts");
     panel = new Panel();
   }
-  const hw = new Hardware(panel, limits);
-  hardware = hw;
+  const hw = new HardwareController(panel, limits);
+  active = hw;
   console.log("[hardware] Ready");
-  return { cleanup: () => hw.stop(), [Symbol.asyncDispose]: () => hw.stop() };
-}
-
-/**
- * Render an 800x480 canvas to the panel, in the canvas's render mode. What the
- * canvas shows now is drawn, even if it changes while the render waits.
- * Resolves once this frame, or a newer one that replaced it while waiting,
- * has been drawn.
- */
-export async function renderToDisplay(canvas: Canvas): Promise<void> {
-  // Before the refresh guard, so a bad frame never waits or counts as a render.
-  if (canvas.width !== WIDTH || canvas.height !== HEIGHT) {
-    throw new Error(
-      `[hardware] the canvas is ${canvas.width}x${canvas.height}, the panel is ${WIDTH}x${HEIGHT}`,
-    );
-  }
-  // No await before this line: the canvas is captured as it is at the call.
-  return current().render({ kind: "canvas", png: canvas.toPng(), mode: canvas.mode });
-}
-
-/**
- * Clear the panel: a white mono full refresh (normal init), logged as
- * `(clear)`. Counts as a render for the refresh guard. A Clear that has to
- * wait is never replaced by a later `renderToDisplay()`: it is drawn first,
- * then the latest canvas.
- */
-export async function clearDisplay(): Promise<void> {
-  return current().render({ kind: "clear" });
-}
-
-/** Call `callback` on every press of the button on `pin` (to ground; pull-up and debounce built in). */
-export async function onButtonPress(pin: number, callback: ButtonCallback): Promise<void> {
-  current().onButtonPress(pin, callback);
-}
-
-/** Set the LED on `pin`: on, off, or blink until the next call. */
-export async function setLed(pin: number, state: boolean | "blink"): Promise<void> {
-  current().setLed(pin, state);
+  return {
+    render: async (canvas) => {
+      // Before the refresh guard, so a bad frame never waits or counts as a render.
+      if (canvas.width !== WIDTH || canvas.height !== HEIGHT) {
+        throw new Error(
+          `[hardware] the canvas is ${canvas.width}x${canvas.height}, the panel is ${WIDTH}x${HEIGHT}`,
+        );
+      }
+      // No await before this line: the canvas is captured as it is at the call.
+      return hw.request({ kind: "canvas", png: canvas.toPng(), mode: canvas.mode });
+    },
+    clear: () => hw.request({ kind: "clear" }),
+    setLed: (pin, state) => hw.setLed(pin, state),
+    onButtonPress: (pin, callback) => hw.onButtonPress(pin, callback),
+    cleanup: () => hw.stop(),
+    [Symbol.asyncDispose]: () => hw.stop(),
+  };
 }

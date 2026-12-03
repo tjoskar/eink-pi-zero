@@ -19,13 +19,7 @@
  */
 
 import { renderApp } from "./app.tsx";
-import {
-  renderToDisplay,
-  registerFont,
-  registerIconFont,
-  initHardware,
-  fontPath,
-} from "@tjoskar/eink";
+import { registerFont, registerIconFont, initHardware, fontPath } from "@tjoskar/eink";
 
 async function main(): Promise<void> {
   registerFont(fontPath("noto-sans-regular.ttf"), "Noto Sans");
@@ -35,8 +29,8 @@ async function main(): Promise<void> {
   const canvas = await renderApp();
 
   console.log("Sending to display...");
-  await using _hardware = await initHardware();
-  await renderToDisplay(canvas);
+  await using hardware = await initHardware();
+  await hardware.render(canvas);
   console.log("Done.");
 }
 

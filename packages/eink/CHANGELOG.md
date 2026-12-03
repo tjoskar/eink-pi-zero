@@ -25,6 +25,7 @@ All notable changes to `@tjoskar/eink` are documented here. The format is based 
 - `Canvas.drawImage()` reads the file on every call. Before, each canvas kept the images it had loaded, so drawing a file again on the same canvas showed it as it was the first time.
 - `Fragment` (`<>…</>`) returns a plain `<view>` element. It was its own `"fragment"` element, which was laid out and drawn exactly like a view without a background.
 - An element type that is not `view`, `text`, `image` or `linechart` (only possible without type checking) is drawn as its background only. Before, `render()` logged a warning and drew its children too.
+- **Breaking:** the panel, LEDs and buttons are reached through the handle `initHardware()` returns, typed `Hardware`: `render(canvas)`, `clear()`, `setLed(pin, state)`, `onButtonPress(pin, callback)`, `cleanup()` and async dispose. The free functions `renderToDisplay()`, `clearDisplay()`, `setLed()` and `onButtonPress()` are gone, and the `HardwareHandle` type is now `Hardware`. `setLed()` and `onButtonPress()` are synchronous: they return nothing and throw instead of rejecting (e.g. for a panel pin). Its functions can be passed on as callbacks. Migrate with `await using hardware = await initHardware();`, then `await hardware.render(canvas)` for `await renderToDisplay(canvas)`, `hardware.clear()` for `clearDisplay()`, and drop the `await` (or `.catch`) on `setLed()` and `onButtonPress()`. To test app code without hardware, pass it an object of type `Hardware`.
 
 ### Removed
 

@@ -2,14 +2,7 @@
  * Hello World example.
  */
 import { App } from "./app.tsx";
-import {
-  Canvas,
-  render,
-  registerFont,
-  renderToDisplay,
-  initHardware,
-  fontPath,
-} from "@tjoskar/eink";
+import { Canvas, render, registerFont, initHardware, fontPath } from "@tjoskar/eink";
 
 async function main(): Promise<void> {
   // Register fonts before rendering - required for Pi Zero which has no system fonts
@@ -19,8 +12,8 @@ async function main(): Promise<void> {
   const canvas = await renderApp();
 
   console.log("Render to display");
-  await using _hardware = await initHardware();
-  await renderToDisplay(canvas);
+  await using hardware = await initHardware();
+  await hardware.render(canvas);
 }
 
 async function renderApp(): Promise<Canvas> {
