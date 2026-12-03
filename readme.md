@@ -142,7 +142,9 @@ Versions are set by hand and published from a tag:
 1. On `main`, add the release to `packages/eink/CHANGELOG.md` and run `pnpm -C packages/eink version <x.y.z> --no-git-tag-version`.
 2. Commit, then tag and push: `git tag eink-v<x.y.z> && git push origin main eink-v<x.y.z>`.
 
-The [release workflow](.github/workflows/release.yml) runs CI, checks that the tag matches the version, packs the package, checks the tarball and publishes it to npm with provenance (trusted publishing, no token). Versions below `1.0.0` run the whole workflow with `npm publish --dry-run`. To check the tarball locally: `scripts/pack-eink.sh eink-v<x.y.z>`.
+3. Approve the staged version with 2FA: `npm stage list @tjoskar/eink`, then `npm stage approve <stage-id>` (or approve it on npmjs.com).
+
+The [release workflow](.github/workflows/release.yml) runs CI, checks that the tag matches the version, packs the package, checks the tarball and stages it on npm with provenance (trusted publishing, no token). The trusted publisher may only stage, so nothing reaches npm until a maintainer approves it. Versions below `1.0.0` run the whole workflow with `npm stage publish --dry-run`. To check the tarball locally: `scripts/pack-eink.sh eink-v<x.y.z>`.
 
 ## License
 
